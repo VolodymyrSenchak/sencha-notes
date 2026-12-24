@@ -144,6 +144,19 @@ it("moves a note between sections without losing its content", async () => {
   expect(moved.name).toBe("Plan");
 });
 
+it("keeps a moved note stored when the second write fails", async () => {
+  const { result } = setup();
+  await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+  const write = svc.editSection.getMockImplementation()!;
+  svc.editSection.mockImplementationOnce(write).mockRejectedValueOnce(new Error("write failed"));
+  await act(async () => {
+    await expect(result.current.movePage("p-1", "s-work", "s-inbox-named", null)).rejects.toThrow("write failed");
+  });
+
+  expect(db.find((s) => s.id === "s-inbox-named")!.pages.map((p) => p.id)).toEqual(["p-3", "p-1"]);
+});
+
 it("never deletes the Inbox", async () => {
   db.push({ id: "s-inbox", name: "Inbox", isInbox: true, createdAt: new Date(), pages: [] });
   const { result } = setup();

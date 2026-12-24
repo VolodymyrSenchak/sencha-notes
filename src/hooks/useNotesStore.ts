@@ -192,12 +192,19 @@ export const useNotesStore = () => {
       if (from.id === to.id) {
         await saveSection({ ...to, pages: renumbered });
       } else {
-        await saveSection({ ...from, pages: from.pages.filter((p) => p.id !== pageId) });
-        await saveSection({ ...to, pages: renumbered });
+        const source = { ...from, pages: from.pages.filter((p) => p.id !== pageId) };
+        const target = { ...to, pages: renumbered };
+        writeCache((s) => s.map((x) => (x.id === source.id ? source : x.id === target.id ? target : x)));
         if (current?.page.id === pageId) select(to.id, pageId);
+
+        // Target first: if the popup closes or a write fails in between, the note is stored twice, never lost.
+        await sectionsService.editSection(target);
+        // Re-read the source, which may have been edited or deleted while the target was being written.
+        const latestSource = latest().find((s) => s.id === source.id);
+        if (latestSource) await sectionsService.editSection(latestSource);
       }
     },
-    [current, latest, saveSection, select],
+    [current, latest, saveSection, select, writeCache],
   );
 
   const createSection = useCallback(

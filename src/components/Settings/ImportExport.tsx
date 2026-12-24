@@ -19,11 +19,25 @@ export const validateSectionsFile = (data: unknown): data is Section[] => {
   return data.every(
     (item: Section) =>
       item &&
+      typeof item.name === "string" &&
       !isEmpty(item.name) &&
       Array.isArray(item.pages) &&
       item.pages.every((page) => page && !isNil(page.content)),
   );
 };
+
+// Fills in missing required fields, so an incomplete file can't store a record that crashes the app.
+export const repairSection = (section: Section): Section => ({
+  ...section,
+  id: section.id || v4(),
+  pages: section.pages.map((page, i) => ({
+    ...page,
+    id: page.id || v4(),
+    name: typeof page.name === "string" ? page.name : "",
+    content: { ...page.content, text: typeof page.content.text === "string" ? page.content.text : "" },
+    index: Number.isFinite(page.index) ? page.index : i,
+  })),
+});
 
 export const ImportExport: React.FC = () => {
   const app = useNotes();
@@ -47,7 +61,11 @@ export const ImportExport: React.FC = () => {
       if (!validateSectionsFile(data)) throw new Error("invalid");
       const names = new Set(store.sections.map((s) => s.name.trim().toLowerCase()));
       setToImport(
-        data.map((section) => ({ section, import: true, replaces: names.has(section.name.trim().toLowerCase()) })),
+        data.map(repairSection).map((section) => ({
+          section,
+          import: true,
+          replaces: names.has(section.name.trim().toLowerCase()),
+        })),
       );
     } catch {
       setError("This file doesn’t look like a SenNotes export.");

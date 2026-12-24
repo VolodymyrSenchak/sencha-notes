@@ -1,0 +1,102 @@
+# Architecture
+
+## Layers
+
+```
+IndexedDB "notesDB"
+  └ storage/dbStorage.ts, sectionsStorage.ts    generic table wrapper over idb
+      └ services/sectionsService.ts             thin CRUD API (the seam that tests mock)
+          └ hooks/useNotesStore.ts              all note operations + React Query cache
+              └ NotesApp/NotesContext.tsx       store + UI state, exposed as useNotes()
+                  └ components
+```
+
+Settings follow a shorter path: `localStorage` → `appSettingsService` → `useAppSettingsData()`. `App.tsx` turns them
+into attributes on `<html>` (see [ui-and-styling.md](ui-and-styling.md)).
+
+`index.tsx` mounts `App` inside `StrictMode` and `QueryClientProvider`. There is no router.
+
+## How a write works
+
+React Query is used as an in-memory store, not for fetching: queries have `staleTime: Infinity` and there are no
+mutations. Each operation in `useNotesStore`:
+
+1. reads current data with `latest()`, straight from the query cache;
+2. updates the cache, so the UI changes at once;
+3. awaits the IndexedDB write.
+
+Consequences:
+
+- The unit of storage is a whole section. Editing one note rewrites its section record, including all its notes.
+- `latest()` matters because several writes can happen between renders. Using render-time `sections` can drop edits.
+- If step 3 fails, the cache is not rolled back. Only title and body edits report this ("Couldn't save"); other callers
+  don't handle the rejection.
+- Every keystroke saves. There is no debounce, which suits a popup that can close at any moment.
+
+## Selection
+
+`useSectionSelection.ts` keeps the open note's ids in `localStorage`. It writes synchronously so that the editor
+switches in the same render as the click. `store.current` resolves those ids and falls back to the first note.
+
+## App state (`useNotes()`)
+
+| Member | Purpose |
+| --- | --- |
+| `store` | Everything from `useNotesStore` |
+| `overlay`, `setOverlay` | `"search"`, `"settings"` or `null`; one at a time |
+| `openMenu`, `closeMenu` | The single shared context/dropdown menu |
+| `notify(message, undo?)` | Toast, with Undo when a callback is given |
+| `setConfirm` | Confirmation dialog |
+| `openNote`, `newNote`, `deleteNote`, `deleteSection` | Store operations plus the UI effects around them |
+| `focusNextTitle` | Ref: set to `true` before creating a note so its title gets focus |
+
+Prefer these over the raw store versions in components: `app.deleteNote` offers Undo, `store.deletePage` does not.
+`NotesLayout` in `notesApp.tsx` renders the overlays and owns startup behaviour and global shortcuts.
+
+## Editor
+
+- `NoteEditor` is keyed by page id, so it remounts for each note and Quill always starts clean.
+- Quill is uncontrolled (`defaultValue`). Changing a note's content in the store doesn't update an open editor.
+- `onChange` saves only when `source === "user"`. Pass `"user"` to Quill calls that should be saved.
+- The toolbar is custom (`Toolbar.tsx`); Quill's own is off. Its buttons call `preventDefault` on mouse down to keep the
+  text selection.
+- `quill-modules.ts` sets `window.hljs` before Quill mounts, for code highlighting.
+
+## Site and extension
+
+`REACT_APP_MODE` is read in `services/environmentConfig.ts`. `.env` sets `SITE`; `npm run build:extension` overrides it.
+The only differences are the root size (popup or full window) and the "Popup size" setting. `public/` is shared, so
+`manifest.json` ships with both builds.
+
+To release the extension:
+
+1. Raise `version` in `public/manifest.json` (not the one in `package.json`).
+2. Run `npm run build:extension`.
+3. Load `build/` through `chrome://extensions` → Developer mode → Load unpacked, and try it with existing notes.
+4. Zip the contents of `build/` for the store.
+
+A site build overwrites `build/`, so don't run one between steps 2 and 4.
+
+## Recipes
+
+**Add a setting:** field in `models/appSettings.ts` → default in `services/themes.ts` → control in `SettingsSheet.tsx`
+(`segmented()` covers simple choices). Saved settings are merged over the defaults, so no migration is needed.
+
+**Add a note action:** operation in `useNotesStore.ts` → export it from the hook's return → menu items in both
+`Sidebar.tsx` (`noteMenu`) and `Editor.tsx` (`moreItems`) → test in `useNotesStore.test.tsx`.
+
+**Add an icon:** a 24px-grid path in `PATHS` in `ui/Icon.tsx`. The `IconName` type follows from it.
+
+**Add a section colour:** `SectionColor` in `models/section.ts`, `SECTION_COLORS` in `services/themes.ts`, and
+`--vn-section-<name>` in `tokens.scss`. Leave `AUTO_COLORS` in `notes.ts` alone: changing it recolours users' existing
+sections.
+
+## Testing
+
+Tests sit beside the code and cover pure helpers, settings migration, import checks and the store (with
+`sectionsService` mocked). There are no component rendering tests, for two reasons that affect any new test:
+
+- Importing `Editor` fails, because `react-quill-new` ships ES modules that Jest doesn't transform. Mock it, or extend
+  `transformIgnorePatterns` in `package.json`.
+- Importing anything that reaches `sectionsStorage` fails, because jsdom has no `indexedDB` and the database opens on
+  import. Mock `services/sectionsService`, as `useNotesStore.test.tsx` does.
