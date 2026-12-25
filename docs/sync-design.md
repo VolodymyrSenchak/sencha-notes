@@ -1,7 +1,7 @@
 # Google Drive sync: design
 
-**Status: design agreed 24 December 2026. Steps 0 to 2 (Drive test, safe local writes, merge engine) are done. The engine
-isn't connected to the app or to Drive yet, so nothing syncs.**
+**Status: design agreed 24 December 2026. Steps 0 to 3 are done: sync works in the development build
+(`npm run build:extension:dev`). Normal builds don't include it.**
 
 ## Goal
 
@@ -34,7 +34,7 @@ A pass is: list Drive files → download the changed ones → merge → save loc
 
 ## Prerequisite: safe local writes
 
-**Built**, except `remoteRev` below, which belongs with the sync engine. Before this, each open copy saved whole sections
+**Built.** Before this, each open copy saved whole sections
 from its cache, so the popup's next keystroke could have erased what the worker just saved.
 
 - **Change notes inside a transaction.** Store operations re-read the section from IndexedDB, change only the affected
@@ -173,7 +173,7 @@ version, notices on its next sync and makes a conflict copy. If it never syncs a
 | Trigger | How |
 | --- | --- |
 | Popup opens | Message to the worker, immediately |
-| Note changes | Message at once, then at most one per second. Worker waits about 3 seconds |
+| Note changes | A message for every save, because the popup may close right after it. The worker waits 3 seconds |
 | Popup closes early | A 30-second alarm, set on the first unsynced change |
 | Nothing open | Alarm every 15 minutes, so notes are usually current when the popup opens |
 
@@ -235,10 +235,13 @@ because removing the app's access does not delete the files.
 | `src/storage/syncStorage.ts` | `syncDB` |
 | `src/background/index.ts` | Messages, alarms, lock, sign-in |
 | `src/hooks/useSync.ts` | Status and actions for the UI |
+| `src/background/syncController.ts` | When to sync, retries and status. No Chrome APIs, so it can be tested |
+| `src/sync/status.ts` | Messages between the app and the worker |
 
-`public/background.js` is copied as is, and CRA can't bundle a second entry point. `build:extension` will therefore run
-`esbuild` after CRA to produce `build/background.js`. That is a new dev dependency; ejecting is the alternative.
-The `verify` script calls `react-scripts build` directly, so it needs the same step.
+`public/background.js` is copied as is, and CRA can't bundle a second entry point. `scripts/build-dev-extension.js` runs
+`esbuild` after CRA to replace it, and adds `scripts/dev-manifest.json` to the manifest: name, extension `key`,
+permissions and Google client id. Both the app and the worker turn sync on only if the manifest has `oauth2`. For the
+release, `build:extension` needs the same worker step and the production values.
 
 ## Testing
 
@@ -262,7 +265,7 @@ The `verify` script calls `react-scripts build` directly, so it needs the same s
 
 ### Spike results
 
-Run in Chrome against real Google on 25 December 2026, using the extension in `spike/drive-auth`:
+Run in Chrome against real Google on 25 December 2026, using a throwaway extension:
 
 | Question | Result |
 | --- | --- |

@@ -1,5 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { pageTitle } from "../../common/utils/notes";
+import { useSync } from "../../hooks/useSync";
 import { NotesStore, useNotesStore } from "../../hooks/useNotesStore";
 import { Section, SectionPage } from "../../models";
 import { MenuAnchor, MenuItem } from "../ui/Menu";
@@ -27,6 +28,8 @@ interface MenuState {
 }
 
 const OPEN_SECTIONS_KEY = "vn-open-sections";
+// Stored next to the Inbox's id, which changes when sync joins the Inboxes of two machines.
+const INBOX = "inbox";
 
 function readOpenSections(): string[] | null {
   try {
@@ -53,8 +56,9 @@ const useNotesAppState = () => {
   useEffect(() => setMenu(null), [currentPageId]);
 
   const openSections = useMemo(() => {
-    if (storedOpen) return new Set(storedOpen);
-    const ids = sections.filter((s) => s.isInbox).map((s) => s.id);
+    const inbox = sections.filter((s) => s.isInbox).map((s) => s.id);
+    if (storedOpen) return new Set(storedOpen.includes(INBOX) ? [...storedOpen, ...inbox] : storedOpen);
+    const ids = [INBOX, ...inbox];
     if (current) ids.push(current.section.id);
     return new Set(ids);
   }, [storedOpen, sections, current]);
@@ -62,16 +66,17 @@ const useNotesAppState = () => {
   const setSectionOpen = useCallback(
     (sectionId: string, open: boolean) => {
       const next = new Set(openSections);
-      if (open) next.add(sectionId);
-      else next.delete(sectionId);
+      const ids = sections.some((s) => s.id === sectionId && s.isInbox) ? [sectionId, INBOX] : [sectionId];
+      ids.forEach((id) => (open ? next.add(id) : next.delete(id)));
       const list = Array.from(next);
       localStorage.setItem(OPEN_SECTIONS_KEY, JSON.stringify(list));
       setStoredOpen(list);
     },
-    [openSections],
+    [openSections, sections],
   );
 
   const notify = useCallback((message: string, undo?: () => void) => setToast({ id: Date.now(), message, undo }), []);
+  const sync = useSync(notify);
   const dismissToast = useCallback(() => setToast(null), []);
 
   const openNote = useCallback(
@@ -130,6 +135,7 @@ const useNotesAppState = () => {
 
   return {
     store,
+    sync,
     overlay,
     setOverlay,
     toast,

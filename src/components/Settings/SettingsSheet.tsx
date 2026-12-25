@@ -6,6 +6,7 @@ import { ACCENTS } from "../../services/themes";
 import { useNotes } from "../NotesApp/NotesContext";
 import { Icon } from "../ui/Icon";
 import { ImportExport } from "./ImportExport";
+import { SyncSettings } from "./SyncSettings";
 import "./SettingsSheet.scss";
 
 const SIZE_HINT: Record<PopupSize, string> = {
@@ -130,6 +131,7 @@ export const SettingsSheet: React.FC = () => {
             ])}
           </div>
 
+          <SyncSettings />
           <ImportExport />
         </div>
       </section>

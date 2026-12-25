@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { ReactNode } from "react";
+import { orderPages } from "../common/utils/notes";
 import { Section } from "../models";
 import { sectionsService } from "../services/sectionsService";
 import { sectionsStorage } from "../storage/sectionsStorage";
@@ -53,10 +54,11 @@ const setupLoaded = async () => {
 };
 
 beforeEach(async () => {
+  // First: a mocked `change` left over from the previous test would write nothing here.
+  jest.restoreAllMocks();
   localStorage.clear();
   await sectionsStorage.change(null, () => []);
   await sectionsStorage.change(null, () => legacySections());
-  jest.restoreAllMocks();
   changeSections = jest.spyOn(sectionsService, "changeSections");
   jest.spyOn(sectionsService, "onOutsideChange").mockImplementation((listener) => {
     outsideChange = listener;
@@ -191,6 +193,56 @@ describe("with another copy of the app open", () => {
 
     const texts = (await stored("s-work"))!.pages.map((p) => p.content.text);
     expect(texts).toEqual(["<p>mine</p>", "<p>from the other tab</p>"]);
+  });
+
+  describe("when sync replaced the text of the open note", () => {
+    const syncText = (text: string, remoteRev: string) => (all: Section[]) =>
+      editPage("p-1", text)(all).map((s) => ({
+        ...s,
+        pages: s.pages.map((p) => (p.id === "p-1" ? { ...p, remoteRev } : p)),
+      }));
+    const type = (result: Awaited<ReturnType<typeof setupLoaded>>, text: string, remoteRev?: string) =>
+      act(async () => {
+        await result.current.updatePage("s-work", "p-1", { content: { text }, remoteRev });
+      });
+    const notes = async () =>
+      orderPages((await stored("s-work"))!.pages).map((p) => [p.name, p.content.text]);
+
+    it("keeps the synced text in one copy when typing continues on the old text", async () => {
+      const result = await setupLoaded();
+      await writeFromOutside(syncText("<p>synced</p>", "r1"));
+      await type(result, "<p>t</p>");
+      await type(result, "<p>ty</p>");
+      expect(await notes()).toEqual([
+        ["Plan", "<p>ty</p>"],
+        ["Plan (conflict copy)", "<p>synced</p>"],
+        ["", "<p>untitled body</p>"],
+      ]);
+    });
+
+    it("makes no copy once the editor has loaded the synced text", async () => {
+      const result = await setupLoaded();
+      await writeFromOutside(syncText("<p>synced</p>", "r1"));
+      await type(result, "<p>synced!</p>", "r1");
+      expect(await notes()).toHaveLength(2);
+    });
+
+    it("also keeps it when the typed text is saved by a retry", async () => {
+      const result = await setupLoaded();
+      jest.spyOn(sectionsStorage, "change").mockRejectedValueOnce(new Error("disk full"));
+      await act(async () => {
+        const patch = { content: { text: "<p>typed</p>" }, remoteRev: undefined };
+        await expect(result.current.updatePage("s-work", "p-1", patch)).rejects.toThrow("disk full");
+      });
+      await writeFromOutside(syncText("<p>synced</p>", "r1"));
+      await act(async () => {
+        await result.current.updatePage("s-inbox-named", "p-3", { name: "Loose 2" });
+      });
+      expect((await notes()).map(([, text]) => text)).toEqual(expect.arrayContaining([
+        "<p>typed</p>",
+        "<p>synced</p>",
+      ]));
+    });
   });
 
   it("saves an edit to a note that was moved to another section", async () => {

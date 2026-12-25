@@ -110,7 +110,10 @@ export const ImportExport: React.FC = () => {
       <div className="vn-field-label">Your data</div>
       <p>
         {total} note{total === 1 ? "" : "s"} in {store.sections.length} section{store.sections.length === 1 ? "" : "s"},
-        stored in this browser only. Export a backup before you clear browsing data.
+        {app.sync.status?.connected
+          ? " stored in this browser and synced through your Google Drive."
+          : " stored in this browser only."}{" "}
+        Export a backup before you clear browsing data.
       </p>
       <div className="vn-data-actions">
         <button type="button" className="vn-btn" onClick={exportAll}>
@@ -179,10 +182,12 @@ export const ImportExport: React.FC = () => {
         </div>
       )}
 
-      <div className="vn-sync">
-        <span>Sync across devices</span>
-        <span className="vn-pill">Coming soon</span>
-      </div>
+      {!app.sync.available && (
+        <div className="vn-sync">
+          <span>Sync across devices</span>
+          <span className="vn-pill">Coming soon</span>
+        </div>
+      )}
     </div>
   );
 };

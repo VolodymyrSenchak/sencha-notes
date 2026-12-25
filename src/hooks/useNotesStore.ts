@@ -6,6 +6,7 @@ import { orderPages, orderSections } from "../common/utils/notes";
 import { Section, SectionColor, SectionPage } from "../models";
 import { queryKeys } from "../services/queryKeys";
 import { sectionsService } from "../services/sectionsService";
+import { conflictCopyId } from "../sync/merge";
 import { useActiveSectionData } from "./useSectionSelection";
 
 export interface DeletedPage {
@@ -36,6 +37,30 @@ const replaceSection = (sections: Section[], next: Section) => sections.map((s) 
 const hasPage = (section: Section, pageId: string) => section.pages.some((p) => p.id === pageId);
 
 const renumber = (pages: SectionPage[]) => pages.map((p, i) => ({ ...p, index: i }));
+
+/**
+ * Changes fields of one note. If sync replaced the text after the editor loaded it (`remoteRev` differs), saving would
+ * erase the synced version unseen, so that is kept as a separate note first.
+ */
+const patchPage = (section: Section, pageId: string, fields: Partial<SectionPage>): Section => {
+  const pages: SectionPage[] = [];
+  for (const page of section.pages) {
+    if (page.id !== pageId) {
+      pages.push(page);
+      continue;
+    }
+    const { remoteRev, ...patched } = { ...page, ...fields };
+    pages.push(remoteRev ? { ...patched, remoteRev } : patched);
+
+    const unseen = fields.content && page.remoteRev && page.remoteRev !== fields.remoteRev ? page.remoteRev : null;
+    if (!unseen || page.content.text === fields.content?.text) continue;
+    const id = conflictCopyId(pageId, unseen);
+    if (hasPage(section, id)) continue;
+    const { remoteRev: _, pinned, ...copy } = page;
+    pages.push({ ...copy, id, name: `${page.name.trim() || "Untitled"} (conflict copy)`, index: page.index + 0.5 });
+  }
+  return { ...section, pages };
+};
 
 /**
  * Every change is a function from old sections to new ones, run twice: on the query cache (instant UI), then on the
@@ -202,8 +227,7 @@ export const useNotesStore = () => {
         const section =
           all.find((s) => s.id === sectionId && hasPage(s, pageId)) ?? all.find((s) => hasPage(s, pageId));
         if (!section) return all;
-        const pages = section.pages.map((p) => (p.id === pageId ? { ...p, ...fields } : p));
-        return replaceSection(all, { ...section, pages });
+        return replaceSection(all, patchPage(section, pageId, fields));
       };
 
       let found: boolean;
@@ -224,9 +248,9 @@ export const useNotesStore = () => {
       failed.current.clear();
       await change(null, (all) =>
         all.map((s) =>
-          s.pages.some((p) => retry.includes(p.id))
-            ? { ...s, pages: s.pages.map((p) => (retry.includes(p.id) ? { ...p, ...unsaved.current.get(p.id) } : p)) }
-            : s,
+          retry
+            .filter((id) => hasPage(s, id))
+            .reduce((section, id) => patchPage(section, id, unsaved.current.get(id) ?? {}), s),
         ),
       ).then(
         () => retry.forEach((id) => unsaved.current.delete(id)),

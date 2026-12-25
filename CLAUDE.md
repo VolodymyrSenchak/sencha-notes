@@ -12,6 +12,7 @@ bug means permanent data loss**.
 | One test file | `CI=true npm test -- notes.test` (without `CI=true` it stays in watch mode) |
 | Dev server | `npm start` → http://localhost:3000 |
 | Site / extension build | `npm run build` / `npm run build:extension` (both write to `build/`) |
+| Extension with Drive sync, for testing | `npm run build:extension:dev` (writes to `build-dev/`) |
 
 ## Map
 
@@ -20,7 +21,7 @@ bug means permanent data loss**.
 - `src/common/utils/notes.ts`: pure helpers for ordering, search, snippets and dates.
 - `src/components/`: `Sidebar`, `Editor`, `SearchPalette`, `Settings`; shared pieces in `ui/`.
 - `src/storage/` → `src/services/` → `src/hooks/`: IndexedDB layers, lowest first.
-- `src/sync/`: merge engine for Google Drive sync, not connected yet. See [docs/sync-design.md](docs/sync-design.md).
+- `src/sync/`: Google Drive sync, run by the worker in `src/background/`. Development build only. See [docs/sync-design.md](docs/sync-design.md).
 - `src/styles/tokens.scss`: all design tokens.
 
 More detail, read when relevant:

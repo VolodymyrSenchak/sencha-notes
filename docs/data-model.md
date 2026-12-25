@@ -27,8 +27,9 @@ Array order in `pages` means nothing. Always sort with `orderPages()` and `order
 
 ## IndexedDB: `syncDB`, version 1
 
-What this machine last synced: stores `records` and `state`, described in [sync-design.md](sync-design.md). It is created
-on first use and safe to lose: the next sync then counts as a first connection. Never put notes only here.
+What this machine last synced: stores `records` and `state`, described in [sync-design.md](sync-design.md). `state` also
+holds the connection status. Only builds with sync create it. It is safe to lose: the user connects again, and that counts
+as a first connection. Never put notes only here.
 
 ## localStorage
 
@@ -37,7 +38,7 @@ on first use and safe to lose: the next sync then counts as a first connection. 
 | `app-settings-v2` | Current settings |
 | `app-settings` | v1 settings; read once to migrate, never written or deleted |
 | `active-section` | Open note: `{ sectionId, sectionPageId }`, same shape as v1 |
-| `vn-open-sections` | Ids of expanded sections; absent until the user toggles one |
+| `vn-open-sections` | Ids of expanded sections, and `inbox` if the Inbox is; absent until the user toggles one |
 
 ## Compatibility rules
 

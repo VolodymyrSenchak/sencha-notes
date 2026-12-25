@@ -67,16 +67,23 @@ Prefer these over the raw store versions in components: `app.deleteNote` offers 
   text selection.
 - `quill-modules.ts` sets `window.hljs` before Quill mounts, for code highlighting.
 
-## Sync engine
+## Sync
 
-`src/sync/` merges notes between machines. **It isn't connected to the app yet.** The design and its reasons are in
-[sync-design.md](sync-design.md).
+`src/sync/` merges notes between machines. **Only the development build includes it.** The design and its
+reasons are in [sync-design.md](sync-design.md).
 
 - `merge.ts`: rules for one record. `records.ts`: converts sections to records and back. `engine.ts`: one pass.
 - The engine only knows the interfaces in `types.ts`, so tests run it on an in-memory Drive (`testMachines.ts`).
 - `simulation.test.ts` runs random edits on three machines with overlapping and interrupted syncs. After changing the
   engine, run it with more seeds, for example `SYNC_SEEDS=2000 CI=true npm test -- simulation`. A failure names its seed;
   set `SYNC_FIRST_SEED` to it to start there.
+
+- The background worker (`src/background/`) runs it and saves through `sectionsService`, so open copies refresh as they
+  do for any other copy. The app talks to it through `services/syncService.ts` and `useSync()` (`app.sync`).
+- If synced text arrives for the note being typed in, `patchPage` in `useNotesStore` keeps it as a conflict copy.
+
+To try it, run `npm run build:extension:dev` and load `build-dev/` as an unpacked extension. It has its own extension id,
+storage and Google project, separate from the published extension. Only accounts listed as test users there can sign in.
 
 ## Site and extension
 

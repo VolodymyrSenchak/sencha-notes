@@ -136,6 +136,21 @@
   }
 }
 
+.vn-data-link {
+  margin-top: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--vn-fs-label);
+  color: var(--vn-text-tertiary);
+  text-decoration: underline;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--vn-danger-text);
+  }
+}
+
 .vn-data-actions {
   display: flex;
   gap: 8px;
@@ -157,7 +172,8 @@
   border: 1px solid var(--vn-border);
   border-radius: var(--vn-radius-xl);
 
-  .vn-data-actions {
+  .vn-data-actions,
+  + .vn-data-actions {
     margin-top: 12px;
   }
 }

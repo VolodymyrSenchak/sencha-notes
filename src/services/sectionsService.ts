@@ -5,6 +5,8 @@ import { sectionsStorage } from "../storage/sectionsStorage";
 // A channel never receives its own messages.
 const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("sennotes-sections");
 
+const localListeners = new Set<() => void>();
+
 export const sectionsService = {
   getSections: (): Promise<Section[]> => sectionsStorage.getAll(),
 
@@ -12,7 +14,14 @@ export const sectionsService = {
   changeSections: async (ids: string[] | null, update: (sections: Section[]) => Section[]): Promise<Section[]> => {
     const sections = await sectionsStorage.change(ids, update);
     channel?.postMessage("changed");
+    localListeners.forEach((listener) => listener());
     return sections;
+  },
+
+  /** Calls `listener` after this copy has saved something. Returns a function that stops listening. */
+  onLocalChange: (listener: () => void): (() => void) => {
+    localListeners.add(listener);
+    return () => void localListeners.delete(listener);
   },
 
   /** Calls `listener` when another open copy has changed notes. Returns a function that stops listening. */

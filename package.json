@@ -6,6 +6,7 @@
     "start": "react-scripts start",
     "build": "react-scripts build",
     "build:extension": "REACT_APP_MODE=EXTENSION react-scripts build",
+    "build:extension:dev": "node scripts/build-dev-extension.js",
     "test": "react-scripts test",
     "eject": "react-scripts eject"
   },
@@ -35,6 +36,7 @@
     "@types/node": "^26.6.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
     "fake-indexeddb": "6.2.9",
     "sass": "1.106.0"
   },

@@ -68,7 +68,7 @@ export class Machine {
 
   constructor(readonly name: string, private readonly drive: FakeDrive) {}
 
-  private readonly local: LocalNotes = {
+  readonly local: LocalNotes = {
     getSections: async () => {
       await this.hook("read notes");
       return cloneDeep(this.sections);

@@ -52,11 +52,12 @@ const NoteEditor: React.FC<NoteEditorProps> = ({ section, page }) => {
   }, []);
 
   // What this editor last loaded or saved. Anything else in the store was written by another open copy of the app.
-  const known = useRef({ name: page.name, text: page.content.text });
+  const known = useRef({ name: page.name, text: page.content.text, remoteRev: page.remoteRev });
 
   const save = useCallback(
     async (patch: Partial<SectionPage>) => {
       known.current = {
+        ...known.current,
         name: patch.name ?? known.current.name,
         text: patch.content?.text ?? known.current.text,
       };
@@ -96,7 +97,9 @@ const NoteEditor: React.FC<NoteEditorProps> = ({ section, page }) => {
       quill.history.clear();
       if (selection) quill.setSelection(Math.min(selection.index, quill.getLength() - 1), 0, "api");
     }
-  }, [page.id, page.name, page.content.text, saveError, latestPage, getQuill]);
+    // Only now is the synced text on screen, so typing may replace it.
+    if (stored.content.text === known.current.text) known.current.remoteRev = stored.remoteRev;
+  }, [page.id, page.name, page.content.text, page.remoteRev, saveError, latestPage, getQuill]);
 
   const refreshFormats = useCallback(() => {
     const quill = getQuill();
@@ -238,7 +241,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({ section, page }) => {
             }
             onChange={(html, _delta, source) => {
               // Only user edits are written; loading or re-highlighting a note never rewrites it.
-              if (source === "user") save({ content: { text: html } });
+              if (source === "user") save({ content: { text: html }, remoteRev: known.current.remoteRev });
               refreshFormats();
             }}
             onChangeSelection={(range, _source, editor) => {
