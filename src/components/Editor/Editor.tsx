@@ -29,7 +29,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({ section, page }) => {
   const { store } = app;
   const [title, setTitle] = useState(page.name);
   const [formats, setFormats] = useState<Formats>({});
-  const [saveError, setSaveError] = useState(false);
+  const [saveError, setSaveError] = useState(() => store.hasFailedSave(page.id));
   const [, setTick] = useState(0);
   const quillRef = useRef<ReactQuill>(null);
   const titleRef = useRef<HTMLInputElement>(null);
@@ -51,8 +51,15 @@ const NoteEditor: React.FC<NoteEditorProps> = ({ section, page }) => {
     return () => clearInterval(t);
   }, []);
 
+  // What this editor last loaded or saved. Anything else in the store was written by another open copy of the app.
+  const known = useRef({ name: page.name, text: page.content.text });
+
   const save = useCallback(
     async (patch: Partial<SectionPage>) => {
+      known.current = {
+        name: patch.name ?? known.current.name,
+        text: patch.content?.text ?? known.current.text,
+      };
       try {
         await store.updatePage(section.id, page.id, patch);
         setSaveError(false);
@@ -65,6 +72,31 @@ const NoteEditor: React.FC<NoteEditorProps> = ({ section, page }) => {
   );
 
   const getQuill = useCallback((): Quill | undefined => quillRef.current?.getEditor(), []);
+
+  // Quill is uncontrolled, so outside changes have to be loaded into it. Otherwise the next keystroke would save the
+  // old text over them.
+  const { latestPage } = store;
+  useEffect(() => {
+    // After a failed save, what is on screen exists nowhere else.
+    if (saveError) return;
+    // Read from the store, not `page`: a newer keystroke may already have been saved since this render.
+    const stored = latestPage(page.id);
+    if (!stored) return;
+
+    if (stored.name !== known.current.name) {
+      known.current.name = stored.name;
+      setTitle(stored.name);
+    }
+    const quill = getQuill();
+    if (quill && stored.content.text !== known.current.text) {
+      known.current.text = stored.content.text;
+      const selection = quill.getSelection();
+      quill.setContents(quill.clipboard.convert({ html: stored.content.text }), "api");
+      // Undo must not bring back the text from before the outside change.
+      quill.history.clear();
+      if (selection) quill.setSelection(Math.min(selection.index, quill.getLength() - 1), 0, "api");
+    }
+  }, [page.id, page.name, page.content.text, saveError, latestPage, getQuill]);
 
   const refreshFormats = useCallback(() => {
     const quill = getQuill();

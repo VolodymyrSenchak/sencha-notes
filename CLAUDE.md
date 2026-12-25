@@ -33,7 +33,7 @@ More detail, read when relevant:
 **Data**
 - New fields on `Section` or `SectionPage` must be optional. Old records are never rewritten on load.
 - Never rename or delete existing storage keys, the `notesDB` database or its `sections` store.
-- Change notes through `useNotesStore`. Inside it, read with `latest()`, not the `sections` value from render.
+- Change notes through `useNotesStore`. Inside it, write with `change()`, never from cached or render-time data.
 - Destructive actions need Undo (`notify(message, undo)`). The Inbox can't be deleted.
 - Only write editor changes when Quill's `source === "user"`.
 - Never inject note HTML into the page. Use `htmlToText`, which parses it in an inert document.

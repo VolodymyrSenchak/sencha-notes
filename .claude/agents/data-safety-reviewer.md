@@ -17,8 +17,8 @@ Check:
 2. **Loading.** Does anything now write without a user action?
 3. **Stored names.** Are database, store and localStorage names, and the export format, unchanged?
 4. **Database version.** If the schema changed, does `upgrade` handle a user coming from version 1?
-5. **Stale state.** Do store operations read through `latest()`?
-6. **Order of writes.** If the app closes between two writes, does the note still exist somewhere?
+5. **Stale state.** Do store operations write through `change()`, using only the sections passed to `update`?
+6. **Order of writes.** Are writes that belong together in one `change()`? If not, can closing the app between them lose a note?
 7. **Failure.** If a write fails, does the user find out?
 8. **Undo.** Does restoring return the exact note or section, in its place?
 9. **Editor.** Are only `source === "user"` changes saved, and to the right note after switching?

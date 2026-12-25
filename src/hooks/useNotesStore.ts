@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { max, min } from "lodash";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { v4 } from "uuid";
 import { orderPages, orderSections } from "../common/utils/notes";
 import { Section, SectionColor, SectionPage } from "../models";
@@ -24,13 +24,22 @@ export type Deleted = DeletedPage | DeletedSection;
 
 const SECTIONS_KEY = [queryKeys.sections];
 
+type Update = (sections: Section[]) => Section[];
+
 const newPage = (index: number, name = ""): SectionPage => {
   const now = Date.now();
   return { id: v4(), name, content: { text: "" }, index, createdAt: now, updatedAt: now };
 };
 
+const replaceSection = (sections: Section[], next: Section) => sections.map((s) => (s.id === next.id ? next : s));
+
+const hasPage = (section: Section, pageId: string) => section.pages.some((p) => p.id === pageId);
+
+const renumber = (pages: SectionPage[]) => pages.map((p, i) => ({ ...p, index: i }));
+
 /**
- * Every change goes to the query cache first (instant UI) and straight to IndexedDB after.
+ * Every change is a function from old sections to new ones, run twice: on the query cache (instant UI), then on the
+ * stored records inside a transaction. The stored ones may be newer, because another tab or popup can write too.
  * Only fields the user changed are written; existing records are never rewritten on load.
  */
 export const useNotesStore = () => {
@@ -47,21 +56,75 @@ export const useNotesStore = () => {
 
   const latest = useCallback(() => queryClient.getQueryData<Section[]>(SECTIONS_KEY) ?? [], [queryClient]);
 
-  const writeCache = useCallback(
-    (update: (all: Section[]) => Section[]) =>
-      queryClient.setQueryData<Section[]>(SECTIONS_KEY, (all) => update(all ?? [])),
-    [queryClient],
+  const latestPage = useCallback(
+    (pageId: string) =>
+      latest()
+        .flatMap((s) => s.pages)
+        .find((p) => p.id === pageId),
+    [latest],
   );
 
-  const saveSection = useCallback(
-    async (section: Section) => {
-      writeCache((all) =>
-        all.some((s) => s.id === section.id) ? all.map((s) => (s.id === section.id ? section : s)) : [...all, section],
-      );
-      await sectionsService.editSection(section);
+  const writesStarted = useRef(0);
+
+  // Note edits not confirmed as stored, by note id. Later saves include them, so one failed write loses nothing.
+  const unsaved = useRef(new Map<string, Partial<SectionPage>>());
+  const failed = useRef(new Set<string>());
+  const hasFailedSave = useCallback((pageId: string) => failed.current.has(pageId), []);
+
+  // `ids` are the sections `update` may touch; null means any. Returns those sections as stored.
+  const change = useCallback(
+    (ids: string[] | null, update: Update): Promise<Section[]> => {
+      queryClient.setQueryData<Section[]>(SECTIONS_KEY, update(latest()));
+      writesStarted.current++;
+      return sectionsService.changeSections(ids, update);
     },
-    [writeCache],
+    [latest, queryClient],
   );
+
+  // Picks up changes made by another open copy.
+  useEffect(() => {
+    let running = false;
+    let again = false;
+    let stopped = false;
+
+    // An edit that couldn't be saved exists only here, so reading the stored notes must not remove it.
+    const withUnsaved = (section: Section): Section => ({
+      ...section,
+      pages: section.pages.map((p) => ({ ...p, ...unsaved.current.get(p.id) })),
+    });
+
+    const refresh = async () => {
+      again = true;
+      if (running) return;
+      running = true;
+      try {
+        // Joins a first load that is still in progress, so its older result can't replace a newer one.
+        await queryClient.fetchQuery({
+          queryKey: SECTIONS_KEY,
+          queryFn: sectionsService.getSections,
+          staleTime: Infinity,
+        });
+        while (again && !stopped) {
+          again = false;
+          const writesBefore = writesStarted.current;
+          const stored = await sectionsService.getSections();
+          // A write that started during the read may be missing from it, so read again.
+          if (writesStarted.current !== writesBefore) again = true;
+          else if (!again && !stopped) queryClient.setQueryData<Section[]>(SECTIONS_KEY, stored.map(withUnsaved));
+        }
+      } catch (e) {
+        console.error("Failed to refresh notes", e);
+      } finally {
+        running = false;
+      }
+    };
+
+    const unsubscribe = sectionsService.onOutsideChange(refresh);
+    return () => {
+      stopped = true;
+      unsubscribe();
+    };
+  }, [queryClient]);
 
   const select = useCallback(
     (sectionId: string, pageId: string) => setActiveSection({ sectionId, sectionPageId: pageId }),
@@ -70,9 +133,15 @@ export const useNotesStore = () => {
 
   // The active selection, falling back to the first note when the stored one no longer exists.
   const current = useMemo(() => {
-    const section = sections.find((s) => s.id === activeSection?.sectionId);
-    const page = section?.pages.find((p) => p.id === activeSection?.sectionPageId);
-    if (section && page) return { section, page };
+    const pageId = activeSection?.sectionPageId;
+    if (pageId) {
+      // Another open copy may have moved the note, so the stored section is only the first place to look.
+      const section =
+        sections.find((s) => s.id === activeSection.sectionId && hasPage(s, pageId)) ??
+        sections.find((s) => hasPage(s, pageId));
+      const page = section?.pages.find((p) => p.id === pageId);
+      if (section && page) return { section, page };
+    }
 
     for (const s of sections) {
       const [first] = orderPages(s.pages);
@@ -81,59 +150,90 @@ export const useNotesStore = () => {
     return null;
   }, [sections, activeSection]);
 
-  const ensureInbox = useCallback(async (): Promise<Section> => {
-    const all = latest();
-    const inbox = all.find((s) => s.isInbox);
-    if (inbox) return inbox;
-
-    // An existing user section called "Inbox" becomes the inbox instead of creating a duplicate name.
-    const named = all.find((s) => s.name.trim().toLowerCase() === "inbox");
-    if (named) {
-      const marked = { ...named, isInbox: true };
-      await saveSection(marked);
-      return marked;
-    }
-
-    const created: Section = {
-      id: v4(),
-      name: "Inbox",
-      color: "gray",
-      isInbox: true,
-      pages: [],
-      createdAt: new Date(),
-    };
-    writeCache((s) => [...s, created]);
-    await sectionsService.addSection(created);
-    return created;
-  }, [latest, saveSection, writeCache]);
-
   const createNote = useCallback(
     async (sectionId?: string, name = ""): Promise<{ sectionId: string; page: SectionPage }> => {
-      const target = sectionId ? latest().find((s) => s.id === sectionId) : await ensureInbox();
-      if (!target) throw new Error("Section not found");
+      const page = newPage(0, name);
+      const newInbox: Section = {
+        id: v4(),
+        name: "Inbox",
+        color: "gray",
+        isInbox: true,
+        pages: [],
+        createdAt: new Date(),
+      };
 
-      // New Inbox notes go on top (newest first); elsewhere they are appended, as before.
-      const indexes = target.pages.map((p) => p.index);
-      const index = target.isInbox ? (min(indexes) ?? 1) - 1 : (max(indexes) ?? -1) + 1;
-      const page = newPage(index, name);
+      const add: Update = (all) => {
+        // An existing user section called "Inbox" becomes the inbox instead of creating a duplicate name.
+        const existing = sectionId
+          ? all.find((s) => s.id === sectionId)
+          : (all.find((s) => s.isInbox) ?? all.find((s) => s.name.trim().toLowerCase() === "inbox"));
+        if (sectionId && !existing) throw new Error("Section not found");
+        const target: Section = existing ?? newInbox;
+        const isInbox = target.isInbox || !sectionId;
 
-      await saveSection({ ...target, pages: [...target.pages, page] });
-      select(target.id, page.id);
-      return { sectionId: target.id, page };
+        // New Inbox notes go on top (newest first); elsewhere they are appended, as before.
+        const indexes = target.pages.map((p) => p.index);
+        const index = isInbox ? (min(indexes) ?? 1) - 1 : (max(indexes) ?? -1) + 1;
+        const next: Section = {
+          ...target,
+          ...(isInbox ? { isInbox: true } : {}),
+          pages: [...target.pages, { ...page, index }],
+        };
+        return existing ? replaceSection(all, next) : [...all, next];
+      };
+
+      const stored = await change(sectionId ? [sectionId] : null, add);
+      const section = stored.find((s) => hasPage(s, page.id))!;
+      select(section.id, page.id);
+      return { sectionId: section.id, page: section.pages.find((p) => p.id === page.id)! };
     },
-    [ensureInbox, latest, saveSection, select],
+    [change, select],
   );
 
   const updatePage = useCallback(
     async (sectionId: string, pageId: string, patch: Partial<SectionPage>, touch = true) => {
-      const section = latest().find((s) => s.id === sectionId);
-      if (!section) return;
-      const pages = section.pages.map((p) =>
-        p.id === pageId ? { ...p, ...patch, ...(touch ? { updatedAt: Date.now() } : {}) } : p,
+      const fields = { ...unsaved.current.get(pageId), ...patch, ...(touch ? { updatedAt: Date.now() } : {}) };
+      unsaved.current.set(pageId, fields);
+      const settle = () => {
+        failed.current.delete(pageId);
+        if (unsaved.current.get(pageId) === fields) unsaved.current.delete(pageId);
+      };
+      const update: Update = (all) => {
+        const section =
+          all.find((s) => s.id === sectionId && hasPage(s, pageId)) ?? all.find((s) => hasPage(s, pageId));
+        if (!section) return all;
+        const pages = section.pages.map((p) => (p.id === pageId ? { ...p, ...fields } : p));
+        return replaceSection(all, { ...section, pages });
+      };
+
+      let found: boolean;
+      try {
+        found = (await change([sectionId], update)).some((s) => hasPage(s, pageId));
+        // Another open copy may have moved the note to a different section, so look in all of them.
+        if (!found) found = (await change(null, update)).some((s) => hasPage(s, pageId));
+      } catch (e) {
+        failed.current.add(pageId);
+        throw e;
+      }
+      settle();
+      if (!found) throw new Error("Note not found");
+
+      // Writing works again, so retry notes whose last save failed.
+      const retry = Array.from(failed.current);
+      if (!retry.length) return;
+      failed.current.clear();
+      await change(null, (all) =>
+        all.map((s) =>
+          s.pages.some((p) => retry.includes(p.id))
+            ? { ...s, pages: s.pages.map((p) => (retry.includes(p.id) ? { ...p, ...unsaved.current.get(p.id) } : p)) }
+            : s,
+        ),
+      ).then(
+        () => retry.forEach((id) => unsaved.current.delete(id)),
+        () => retry.forEach((id) => failed.current.add(id)),
       );
-      await saveSection({ ...section, pages });
     },
-    [latest, saveSection],
+    [change],
   );
 
   const togglePin = useCallback(
@@ -143,148 +243,170 @@ export const useNotesStore = () => {
 
   const deletePage = useCallback(
     async (sectionId: string, pageId: string): Promise<DeletedPage | null> => {
-      const section = latest().find((s) => s.id === sectionId);
-      if (!section) return null;
-      const ordered = orderPages(section.pages);
-      const position = ordered.findIndex((p) => p.id === pageId);
-      if (position < 0) return null;
+      const before = latest().find((s) => s.id === sectionId);
+      if (!before || !hasPage(before, pageId)) return null;
 
-      const remaining = ordered.filter((p) => p.id !== pageId);
-      await saveSection({ ...section, pages: section.pages.filter((p) => p.id !== pageId) });
+      // Set by each run, so it ends up as the stored note, which is what Undo must bring back.
+      let deleted: DeletedPage | null = null;
+      await change([sectionId], (all) => {
+        deleted = null;
+        const section = all.find((s) => s.id === sectionId);
+        if (!section) return all;
+        const ordered = orderPages(section.pages);
+        const position = ordered.findIndex((p) => p.id === pageId);
+        if (position < 0) return all;
+        const page = { ...ordered[position], ...unsaved.current.get(pageId) };
+        deleted = { kind: "page", sectionId, page, position };
+        return replaceSection(all, { ...section, pages: section.pages.filter((p) => p.id !== pageId) });
+      });
 
       if (current?.page.id === pageId) {
-        const next = remaining[position] ?? remaining[position - 1];
-        if (next) select(section.id, next.id);
+        const ordered = orderPages(before.pages);
+        const position = ordered.findIndex((p) => p.id === pageId);
+        const next = ordered[position + 1] ?? ordered[position - 1];
+        if (next) select(sectionId, next.id);
       }
-      return { kind: "page", sectionId, page: ordered[position], position };
+      return deleted;
     },
-    [current, latest, saveSection, select],
+    [change, current, latest, select],
   );
 
   const duplicatePage = useCallback(
     async (sectionId: string, page: SectionPage) => {
-      const section = latest().find((s) => s.id === sectionId);
-      if (!section) return;
-      const ordered = orderPages(section.pages);
-      const at = ordered.findIndex((p) => p.id === page.id);
-      const copy: SectionPage = { ...newPage(0, page.name ? `${page.name} (copy)` : ""), content: { ...page.content } };
-      ordered.splice(at + 1, 0, copy);
-      await saveSection({ ...section, pages: ordered.map((p, i) => ({ ...p, index: i })) });
-      select(section.id, copy.id);
+      const blank = newPage(0);
+      const stored = await change([sectionId], (all) => {
+        const section = all.find((s) => s.id === sectionId);
+        if (!section) return all;
+        const ordered = orderPages(section.pages);
+        const at = ordered.findIndex((p) => p.id === page.id);
+        const source = ordered[at] ?? page;
+        const copy: SectionPage = {
+          ...blank,
+          name: source.name ? `${source.name} (copy)` : "",
+          content: { ...source.content },
+        };
+        ordered.splice(at < 0 ? ordered.length : at + 1, 0, copy);
+        return replaceSection(all, { ...section, pages: renumber(ordered) });
+      });
+      if (stored.some((s) => hasPage(s, blank.id))) select(sectionId, blank.id);
     },
-    [latest, saveSection, select],
+    [change, select],
   );
 
   // Moves a note to another section (or position). `beforePageId` null = end of the list.
   const movePage = useCallback(
     async (pageId: string, fromSectionId: string, toSectionId: string, beforePageId: string | null = null) => {
-      const all = latest();
-      const from = all.find((s) => s.id === fromSectionId);
-      const to = all.find((s) => s.id === toSectionId);
-      const page = from?.pages.find((p) => p.id === pageId);
-      if (!from || !to || !page || pageId === beforePageId) return;
+      if (pageId === beforePageId) return;
 
-      const targetPages = orderPages(to.pages).filter((p) => p.id !== pageId);
-      const at = beforePageId ? targetPages.findIndex((p) => p.id === beforePageId) : -1;
-      targetPages.splice(at < 0 ? targetPages.length : at, 0, page);
-      const renumbered = targetPages.map((p, i) => ({ ...p, index: i }));
+      const written = change([fromSectionId, toSectionId], (all) => {
+        const from = all.find((s) => s.id === fromSectionId);
+        const to = all.find((s) => s.id === toSectionId);
+        const page = from?.pages.find((p) => p.id === pageId);
+        if (!from || !to || !page) return all;
 
-      if (from.id === to.id) {
-        await saveSection({ ...to, pages: renumbered });
-      } else {
+        const targetPages = orderPages(to.pages).filter((p) => p.id !== pageId);
+        const at = beforePageId ? targetPages.findIndex((p) => p.id === beforePageId) : -1;
+        targetPages.splice(at < 0 ? targetPages.length : at, 0, page);
+        const target = { ...to, pages: renumber(targetPages) };
+        if (from.id === to.id) return replaceSection(all, target);
+
         const source = { ...from, pages: from.pages.filter((p) => p.id !== pageId) };
-        const target = { ...to, pages: renumbered };
-        writeCache((s) => s.map((x) => (x.id === source.id ? source : x.id === target.id ? target : x)));
-        if (current?.page.id === pageId) select(to.id, pageId);
+        return replaceSection(replaceSection(all, source), target);
+      });
 
-        // Target first: if the popup closes or a write fails in between, the note is stored twice, never lost.
-        await sectionsService.editSection(target);
-        // Re-read the source, which may have been edited or deleted while the target was being written.
-        const latestSource = latest().find((s) => s.id === source.id);
-        if (latestSource) await sectionsService.editSection(latestSource);
-      }
+      const moved = latest().some((s) => s.id === toSectionId && hasPage(s, pageId));
+      if (moved && current?.page.id === pageId) select(toSectionId, pageId);
+      await written;
     },
-    [current, latest, saveSection, select, writeCache],
+    [change, current, latest, select],
   );
 
   const createSection = useCallback(
     async (name: string) => {
-      const all = latest();
       const page = newPage(0);
       const section: Section = {
         id: v4(),
         name: name.trim(),
         pages: [page],
         createdAt: new Date(),
-        displayOrder: (max(all.map((s) => s.displayOrder ?? 0)) ?? 0) + 1,
+        displayOrder: (max(latest().map((s) => s.displayOrder ?? 0)) ?? 0) + 1,
       };
-      writeCache((s) => [...s, section]);
-      await sectionsService.addSection(section);
+      await change([section.id], (all) => [...all, section]);
       select(section.id, page.id);
       return section;
     },
-    [latest, select, writeCache],
+    [change, latest, select],
+  );
+
+  const patchSection = useCallback(
+    async (sectionId: string, patch: Partial<Section>) => {
+      await change([sectionId], (all) => all.map((s) => (s.id === sectionId ? { ...s, ...patch } : s)));
+    },
+    [change],
   );
 
   const renameSection = useCallback(
-    async (sectionId: string, name: string) => {
-      const section = latest().find((s) => s.id === sectionId);
-      if (section) await saveSection({ ...section, name: name.trim() });
-    },
-    [latest, saveSection],
+    (sectionId: string, name: string) => patchSection(sectionId, { name: name.trim() }),
+    [patchSection],
   );
 
   const setSectionColor = useCallback(
-    async (sectionId: string, color: SectionColor) => {
-      const section = latest().find((s) => s.id === sectionId);
-      if (section) await saveSection({ ...section, color });
-    },
-    [latest, saveSection],
+    (sectionId: string, color: SectionColor) => patchSection(sectionId, { color }),
+    [patchSection],
   );
 
   const reorderSections = useCallback(
     async (orderedIds: string[]) => {
-      const all = latest();
-      const updates = orderedIds
-        .map((id, i) => ({ section: all.find((s) => s.id === id), order: i + 1 }))
-        .filter((u): u is { section: Section; order: number } => !!u.section && u.section.displayOrder !== u.order);
-      for (const { section, order } of updates) await saveSection({ ...section, displayOrder: order });
+      await change(orderedIds, (all) =>
+        all.map((s) => {
+          const at = orderedIds.indexOf(s.id);
+          return at < 0 || s.displayOrder === at + 1 ? s : { ...s, displayOrder: at + 1 };
+        }),
+      );
     },
-    [latest, saveSection],
+    [change],
   );
 
   const deleteSection = useCallback(
     async (sectionId: string): Promise<DeletedSection | null> => {
-      const section = latest().find((s) => s.id === sectionId);
-      if (!section || section.isInbox) return null;
+      const before = latest().find((s) => s.id === sectionId);
+      if (!before || before.isInbox) return null;
 
-      writeCache((all) => all.filter((s) => s.id !== sectionId));
-      await sectionsService.deleteSection(sectionId);
+      let deleted: DeletedSection | null = null;
+      await change([sectionId], (all) => {
+        const section = all.find((s) => s.id === sectionId);
+        deleted = section && !section.isInbox ? { kind: "section", section } : null;
+        return deleted ? all.filter((s) => s.id !== sectionId) : all;
+      });
 
       if (current?.section.id === sectionId) {
         const next = orderSections(latest()).find((s) => s.pages.length > 0);
         const [first] = next ? orderPages(next.pages) : [];
         if (next && first) select(next.id, first.id);
       }
-      return { kind: "section", section };
+      return deleted;
     },
-    [current, latest, select, writeCache],
+    [change, current, latest, select],
   );
 
   const restore = useCallback(
     async (deleted: Deleted) => {
       if (deleted.kind === "section") {
-        await saveSection(deleted.section);
+        const { section } = deleted;
+        await change([section.id], (all) => (all.some((s) => s.id === section.id) ? all : [...all, section]));
         return;
       }
-      const section = latest().find((s) => s.id === deleted.sectionId);
-      if (!section) return;
-      const pages = orderPages(section.pages);
-      pages.splice(deleted.position, 0, deleted.page);
-      await saveSection({ ...section, pages: pages.map((p, i) => ({ ...p, index: i })) });
-      select(section.id, deleted.page.id);
+      const { sectionId, page, position } = deleted;
+      const stored = await change([sectionId], (all) => {
+        const section = all.find((s) => s.id === sectionId);
+        if (!section || hasPage(section, page.id)) return all;
+        const pages = orderPages(section.pages);
+        pages.splice(position, 0, page);
+        return replaceSection(all, { ...section, pages: renumber(pages) });
+      });
+      if (stored.some((s) => hasPage(s, page.id))) select(sectionId, page.id);
     },
-    [latest, saveSection, select],
+    [change, select],
   );
 
   const reload = useCallback(() => queryClient.resetQueries({ queryKey: SECTIONS_KEY, exact: true }), [queryClient]);
@@ -294,6 +416,8 @@ export const useNotesStore = () => {
     isLoading: sectionsQuery.isLoading,
     isError: sectionsQuery.isError,
     current,
+    latestPage,
+    hasFailedSave,
     select,
     createNote,
     updatePage,

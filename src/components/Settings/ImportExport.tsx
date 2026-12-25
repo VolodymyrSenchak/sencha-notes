@@ -39,6 +39,26 @@ export const repairSection = (section: Section): Section => ({
   })),
 });
 
+export const mergeImport = (existing: Section[], imported: Section[]): Section[] => {
+  let result = existing;
+  for (const incoming of imported) {
+    // Same name → replaces that section (the v1 behaviour, shown as a warning before importing).
+    // Only looks at sections from before the import, so two imported ones with the same name are both kept.
+    const sameName = existing.find((s) => s.name.trim().toLowerCase() === incoming.name.trim().toLowerCase());
+    const others = result.filter((s) => s !== sameName);
+
+    // Never overwrite a different section that happens to share the id.
+    const id = others.some((s) => s.id === incoming.id) ? v4() : incoming.id;
+    const keepsInbox = incoming.isInbox && !others.some((s) => s.isInbox);
+
+    result = [
+      ...others,
+      { ...incoming, id, isInbox: keepsInbox || undefined, createdAt: incoming.createdAt ?? new Date() },
+    ];
+  }
+  return result;
+};
+
 export const ImportExport: React.FC = () => {
   const app = useNotes();
   const { store } = app;
@@ -75,28 +95,8 @@ export const ImportExport: React.FC = () => {
   };
 
   const runImport = async () => {
-    const existing = await sectionsService.getSections();
     const selected = toImport.filter((s) => s.import).map((s) => s.section);
-    const hasInbox = existing.some((s) => s.isInbox);
-
-    for (const incoming of selected) {
-      // Same name → replaces that section (the v1 behaviour, shown as a warning before importing).
-      const sameName = existing.find((s) => s.name.trim().toLowerCase() === incoming.name.trim().toLowerCase());
-
-      // Never overwrite a different section that happens to share the id.
-      const idTaken = existing.some((s) => s.id === incoming.id && s.id !== sameName?.id);
-      const id = idTaken ? v4() : incoming.id;
-      const keepsInbox = incoming.isInbox && (!hasInbox || sameName?.isInbox);
-
-      // Write the imported copy first; only then remove the section it replaces.
-      await sectionsService.editSection({
-        ...incoming,
-        id,
-        isInbox: keepsInbox || undefined,
-        createdAt: incoming.createdAt ?? new Date(),
-      });
-      if (sameName && sameName.id !== id) await sectionsService.deleteSection(sameName.id);
-    }
+    await sectionsService.changeSections(null, (existing) => mergeImport(existing, selected));
 
     await store.reload();
     setToImport([]);

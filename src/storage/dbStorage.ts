@@ -1,4 +1,5 @@
 import { IDBPDatabase, openDB } from "idb";
+import { uniq } from "lodash";
 
 export function createDbFactory(
   dbName: string,
@@ -13,32 +14,49 @@ export function createDbFactory(
   });
 }
 
-export class DbStoreTable<T> {
+export class DbStoreTable<T extends { id: string }> {
   constructor(
     private readonly tableName: string,
     private readonly dbPromise: Promise<IDBPDatabase<any>>
   ) {}
 
-  async get(key: string): Promise<T> {
-    return (await this.dbPromise).get(this.tableName, key);
-  }
-
   async getAll(): Promise<T[]> {
     return (await this.dbPromise).getAll(this.tableName);
   }
 
-  async insert(val: T): Promise<[string, T]> {
-    const key = await (await this.dbPromise).add(this.tableName, val);
-    return [key as string, val];
-  }
+  /**
+   * Reads records, passes them to `update` and stores the result, all in one transaction: either everything is saved
+   * or nothing is, and no other tab or popup can write in between.
+   *
+   * `keys` limits which records are read; null reads all. `update` must be synchronous and must return unchanged
+   * records as the same objects. New or replaced objects are written, and records it leaves out are deleted.
+   */
+  async change(keys: string[] | null, update: (records: T[]) => T[]): Promise<T[]> {
+    const tx = (await this.dbPromise).transaction(this.tableName, "readwrite");
+    // A failure is reported by the catch below; this only stops a second, unhandled rejection.
+    tx.done.catch(() => undefined);
 
-  async update(key: string, val: T): Promise<[string, T]> {
-    await (await this.dbPromise).put(this.tableName, val);
-    return [key, val];
-  }
+    try {
+      const before: T[] = keys
+        ? (await Promise.all(uniq(keys).map((key) => tx.store.get(key)))).filter((record) => record !== undefined)
+        : await tx.store.getAll();
+      const after = update(before);
 
-  async delete(key: string): Promise<string> {
-    await (await this.dbPromise).delete(this.tableName, key);
-    return key;
+      const written = after.filter((record) => !before.includes(record));
+      const removed = before.filter((record) => !after.some((kept) => kept.id === record.id));
+      // A failed request aborts the transaction, so `tx.done` reports it for all of them.
+      const ignore = () => undefined;
+      written.forEach((record) => tx.store.put(record).catch(ignore));
+      removed.forEach((record) => tx.store.delete(record.id).catch(ignore));
+      await tx.done;
+      return after;
+    } catch (e) {
+      try {
+        tx.abort();
+      } catch {
+        // The transaction has already ended, so there is nothing to undo.
+      }
+      throw e;
+    }
   }
 }

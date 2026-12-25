@@ -53,6 +53,6 @@ The file is a JSON array of sections, unchanged since v1, so old backups must ke
   and `index`, so a stored record always has its required fields.
 - A section with the same name (ignoring case and outer spaces) is **replaced**, not merged. The UI warns first.
 - If the id already belongs to a different section, the import gets a new id.
-- The imported copy is written before the replaced section is deleted. Keep that order.
+- The whole import is one transaction, so a failure leaves the existing notes untouched.
 - `isInbox` survives only if it wouldn't create a second Inbox.
-- Import writes through `sectionsService` directly, then calls `store.reload()`.
+- `mergeImport` works out the result, `sectionsService.changeSections` saves it, then `store.reload()` shows it.
