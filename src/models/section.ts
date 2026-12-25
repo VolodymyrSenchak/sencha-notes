@@ -21,6 +21,8 @@ export interface SectionPage {
   pinned?: boolean;
   createdAt?: number;
   updatedAt?: number;
+  /** Which synced version the text came from. Only used on this machine; never uploaded. */
+  remoteRev?: string;
 }
 
 export interface SectionPageEditorContent {

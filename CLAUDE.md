@@ -20,6 +20,7 @@ bug means permanent data loss**.
 - `src/common/utils/notes.ts`: pure helpers for ordering, search, snippets and dates.
 - `src/components/`: `Sidebar`, `Editor`, `SearchPalette`, `Settings`; shared pieces in `ui/`.
 - `src/storage/` → `src/services/` → `src/hooks/`: IndexedDB layers, lowest first.
+- `src/sync/`: merge engine for Google Drive sync, not connected yet. See [docs/sync-design.md](docs/sync-design.md).
 - `src/styles/tokens.scss`: all design tokens.
 
 More detail, read when relevant:

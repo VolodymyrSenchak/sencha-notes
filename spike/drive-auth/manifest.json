@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "SenNotes Dev (Drive test)",
+  "version": "0.0.1",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyZY2hO1HhUTksdkFPot4hvXk4v6CiQPTDhHRvNnfR25fmEIwm5HeRrVjWMP5cGyIcvSOSyxyvjYWHI2oD1oL+KXMT4mCdqzncWiT0ywdy1Wm1cYOztjfiip9pLcK3J3KY+2yXkSN8VSBzFEQ/Qs/KtG3Sj2aOoVDtaBzwgbQIkZkZinqjLMNj3vCIo1TZehW6ENbJTsDuEm8kj92gda2yaDOma4vpIk1UAO2+h/hfzXmFnFWQs8zsGCLz+LmOWoA5MtHtXnIryBOG4WJbq9ggeuL6t2k9vCFkjyJnjfFdaLvoxccYvxtDFhOGsYbFdJu87IjNhsj/a0eBxMoXLSAlwIDAQAB",
+  "permissions": [
+    "identity",
+    "storage"
+  ],
+  "oauth2": {
+    "client_id": "876063870303-hrktbokpksjai3gd7lvo6vq6lkg13vcb.apps.googleusercontent.com",
+    "scopes": [
+      "https://www.googleapis.com/auth/drive.appdata"
+    ]
+  },
+  "minimum_chrome_version": "116",
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "SenNotes Drive test"
+  }
+}

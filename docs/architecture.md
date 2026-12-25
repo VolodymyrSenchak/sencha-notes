@@ -67,6 +67,17 @@ Prefer these over the raw store versions in components: `app.deleteNote` offers 
   text selection.
 - `quill-modules.ts` sets `window.hljs` before Quill mounts, for code highlighting.
 
+## Sync engine
+
+`src/sync/` merges notes between machines. **It isn't connected to the app yet.** The design and its reasons are in
+[sync-design.md](sync-design.md).
+
+- `merge.ts`: rules for one record. `records.ts`: converts sections to records and back. `engine.ts`: one pass.
+- The engine only knows the interfaces in `types.ts`, so tests run it on an in-memory Drive (`testMachines.ts`).
+- `simulation.test.ts` runs random edits on three machines with overlapping and interrupted syncs. After changing the
+  engine, run it with more seeds, for example `SYNC_SEEDS=2000 CI=true npm test -- simulation`. A failure names its seed;
+  set `SYNC_FIRST_SEED` to it to start there.
+
 ## Site and extension
 
 `REACT_APP_MODE` is read in `services/environmentConfig.ts`. `.env` sets `SITE`; `npm run build:extension` overrides it.

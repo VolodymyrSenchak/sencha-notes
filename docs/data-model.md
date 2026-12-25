@@ -23,6 +23,13 @@ Types are in `src/models/`. Real users have data in these formats, some of it wr
 
 Array order in `pages` means nothing. Always sort with `orderPages()` and `orderSections()`.
 
+`remoteRev?` on a page is set by sync when it saves downloaded text. It is only used on this machine.
+
+## IndexedDB: `syncDB`, version 1
+
+What this machine last synced: stores `records` and `state`, described in [sync-design.md](sync-design.md). It is created
+on first use and safe to lose: the next sync then counts as a first connection. Never put notes only here.
+
 ## localStorage
 
 | Key | Content |

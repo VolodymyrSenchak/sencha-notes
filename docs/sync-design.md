@@ -1,6 +1,7 @@
 # Google Drive sync: design
 
-**Status: design agreed 24 December 2026. Step 1 (safe local writes) is built; sync itself is not.**
+**Status: design agreed 24 December 2026. Steps 0 to 2 (Drive test, safe local writes, merge engine) are done. The engine
+isn't connected to the app or to Drive yet, so nothing syncs.**
 
 ## Goal
 
@@ -70,7 +71,8 @@ Everything is in `appDataFolder`, which is hidden and readable only by this app.
 Section and note files also carry:
 
 - `rev`: a new random id for every upload.
-- `ancestors`: up to 100 earlier `rev` values. This shows whether a version was built on ours or overwrote it.
+- `counters`: for each machine, the number of its latest upload that this version includes. This shows whether a version
+  was built on ours or overwrote it. (A list of earlier `rev` values would run out after ten minutes of typing.)
 - `deleted?`: marks a deletion record. Note content is blanked; a section keeps its name and colour so it can be revived.
 
 Why this shape:
@@ -92,7 +94,7 @@ A separate database, `syncDB`. `notesDB` stays at version 1, so there is no upgr
 | Store | Content |
 | --- | --- |
 | `records` | Per file: `fileId`, `md5`, `rev`, `data` as last synced (the **base**), and `pending` during an upload |
-| `state` | `vaultId`, last sync time, status, last error |
+| `state` | `machineId`, `uploads` (highest reserved number) and `vaultId`. Status and errors come with step 3 |
 
 Local changes are found by comparing `notesDB` with the base:
 
@@ -113,9 +115,9 @@ Drive reports an `md5Checksum` per file, so only changed files are downloaded. E
 | Remote | Local | Result |
 | --- | --- | --- |
 | Unchanged | Changed | Upload |
-| Changed, includes our `rev` | Unchanged | Take remote |
-| Changed, includes our `rev` | Changed | Merge field by field |
-| Changed, **doesn't** include our `rev` | Any | Our upload was overwritten: merge with no base |
+| Changed, includes our version | Unchanged | Take remote |
+| Changed, includes our version | Changed | Merge field by field |
+| Changed, **doesn't** include our version | Any | Our upload was overwritten: merge with no base |
 | Same data as local | Any | Update base only |
 
 **Merging fields.** A field changed on one side takes that value. If both changed it, local wins, except for note text.
@@ -126,6 +128,8 @@ remote text becomes a new note beside it, "Title (conflict copy)". The copy is s
 the note id and remote `rev`, so a retry can't create a second one.
 
 **Deleted on one side, edited on the other.** The edit wins. If its section was deleted, the section is revived.
+Reordering sections or notes doesn't count as an edit. If a section is deleted but its notes are unchanged, the other
+machine is probably still deleting them, so the section stays until the next pass.
 
 **Two Inboxes.** Every machine has its own, so this happens on almost every first sync. The oldest one is kept (`id`
 breaks ties), notes from the other move into it, and the other is marked deleted. The saved selection
@@ -147,7 +151,9 @@ The worker can be stopped at any point, so every step must be safe to repeat.
    next pass. Update base only after the local save succeeds.
 2. **Uploading:** store `pending` (`rev` and data) first, and check `md5` again just before uploading. Afterwards, turn
    `pending` into base. If a later pass finds the `pending` revision in Drive, that upload had succeeded.
-3. **Order:** sections, then notes, then deletions.
+3. **Order:** sections, new notes (including conflict copies), changed notes, deleted notes, deleted sections.
+4. **Upload numbers** are reserved and saved before a pass's first upload. If one were used twice, another machine's
+   version would look like our own and its text could be lost.
 
 **Remaining gap:** two machines can upload the same note within the same moment. The overwritten machine still has its
 version, notices on its next sync and makes a conflict copy. If it never syncs again, that version stays only there.
@@ -159,6 +165,7 @@ version, notices on its next sync and makes a conflict copy. If it never syncs a
 - **First connection is a union.** With no base, nothing can be read as a deletion.
 - **A different `vaultId`** (another Google account, or a recreated folder) discards base and starts as a first
   connection.
+- **A copied or restored browser profile** takes a new machine id when Drive has a higher upload number than it remembers.
 - **Downloaded files are untrusted.** Validate and repair them like imports. Skip and report bad ones; never delete them.
 
 ## When sync runs
@@ -182,6 +189,7 @@ Drive's resumable upload.
 - The worker makes the interactive call, because the popup may close when the Google window opens.
 - Later calls are non-interactive. On a 401, remove the cached token and retry once, then show "Reconnect".
 - Tokens are never stored or logged by the app.
+- Settings shows the connected address, from Drive's `about` request. It needs no extra permission.
 
 Manifest changes: `identity` and `alarms` permissions, an `oauth2` section, and a new description, because "keep it all
 on your device" would no longer be true for everyone.
@@ -195,18 +203,20 @@ A "Sync" group in Settings:
 | State | Shows |
 | --- | --- |
 | Off | "Sync your notes through your own Google Drive. Only SenNotes can open the hidden folder it uses." **Connect** |
-| On | "Synced 2 min ago", **Sync now**, **Disconnect** |
+| On | "Synced 2 min ago" and the account address, **Sync now**, **Disconnect** |
 | Problem | Plain reason and one action: "Google Drive is full", "Sign in again to keep syncing" |
 
 - The editor's "Saved" keeps meaning saved on this machine.
 - Outside Settings, show sync only when it needs attention.
 - A conflict shows a toast: "Edited on two machines. Both versions kept."
 
-**Disconnect** keeps notes on this machine and in Drive, and clears `syncDB`. Reconnecting is a first connection, so
+**Disconnect** keeps notes on this machine and in Drive, and clears `syncDB`. It must not revoke Google access: access
+belongs to the account, so revoking it is expected to sign out the user's other machines too (not tested). Reconnecting is a first connection, so
 notes deleted in between come back.
 
 **Delete synced notes from Drive** is a separate, confirmed action. It leaves `vault.json` with `closed: true`, which
-tells other machines to disconnect. Without that marker they would upload everything again.
+tells other machines to disconnect. Without that marker they would upload everything again. Offer it when disconnecting,
+because removing the app's access does not delete the files.
 
 ## Privacy
 
@@ -250,15 +260,21 @@ The `verify` script calls `react-scripts build` directly, so it needs the same s
 | 4. UI and own use | Two weeks on your own machines, with exported backups | No |
 | 5. Release | Policy, disclosure, OAuth set to production, store review | Yes |
 
-### Questions for the spike
+### Spike results
 
-These were not confirmed by the documentation read for this design:
+Run in Chrome against real Google on 25 December 2026, using the extension in `spike/drive-auth`:
 
-1. Does interactive `getAuthToken` work from the worker, and does it finish if the popup closes?
-2. Do Drive requests work from the worker without host permissions?
-3. Does removing the app's access in the Google account delete the app folder? The docs only say that uninstalling the
-   app from Drive does. Either way local notes are safe.
-4. Can the connected account's address be shown without the `identity.email` permission, which adds an install warning?
+| Question | Result |
+| --- | --- |
+| Does interactive `getAuthToken` work from the worker? | Yes. The popup stayed open, so closing it midway is untested |
+| Do Drive requests work without host permissions? | Yes: create, update, list, download and delete |
+| Do ids chosen in advance work in `appDataFolder`? | Yes, so a repeated create can't make a duplicate |
+| Does `md5Checksum` change on update, and does the list show it at once? | Yes |
+| Does revoking access delete the app folder? | No, the file was still there after signing in again |
+| Can the account address be shown without `identity.email`? | Yes |
+
+If the popup closes during sign-in and the worker is stopped, the next popup should check for a token without prompting
+before it shows "Connect" again.
 
 ## Sources
 
