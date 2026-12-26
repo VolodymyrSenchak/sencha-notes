@@ -272,6 +272,35 @@
   }
 }
 
+.vn-sync-sign {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 0;
+  border-top: 1px solid var(--vn-border);
+  background: transparent;
+  color: var(--vn-danger-text);
+  font-size: var(--vn-fs-meta);
+  font-weight: 500;
+  text-align: left;
+  transition: background var(--vn-dur-fast);
+
+  &:hover {
+    background: var(--vn-hover);
+  }
+
+  span {
+    flex: 1;
+    min-width: 0;
+  }
+
+  svg {
+    flex-shrink: 0;
+  }
+}
+
 .vn-foot {
   display: flex;
   align-items: center;

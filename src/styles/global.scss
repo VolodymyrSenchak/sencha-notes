@@ -166,8 +166,16 @@ mark {
     background: var(--vn-hover);
   }
 
-  &:disabled {
+  &:disabled,
+  &[aria-disabled="true"] {
     opacity: 0.5;
+    cursor: default;
+  }
+
+  // Drawn outside, because the accent outline can't be seen on an accent background.
+  &.is-primary:focus-visible,
+  &.is-danger:focus-visible {
+    outline-offset: 2px;
   }
 
   &.is-primary {

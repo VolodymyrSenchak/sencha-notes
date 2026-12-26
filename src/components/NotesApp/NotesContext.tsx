@@ -5,7 +5,8 @@ import { NotesStore, useNotesStore } from "../../hooks/useNotesStore";
 import { Section, SectionPage } from "../../models";
 import { MenuAnchor, MenuItem } from "../ui/Menu";
 
-type Overlay = "search" | "settings" | null;
+/** "sync" is the settings sheet, opened at its Sync group. */
+type Overlay = "search" | "settings" | "sync" | null;
 
 interface ToastState {
   id: number;
@@ -15,8 +16,10 @@ interface ToastState {
 
 interface ConfirmState {
   title: string;
-  body: string;
+  body: ReactNode;
   confirmLabel: string;
+  /** For questions that don't delete anything. */
+  isSafe?: boolean;
   onConfirm: () => void;
 }
 

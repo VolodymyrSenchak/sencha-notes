@@ -202,12 +202,15 @@ A "Sync" group in Settings:
 
 | State | Shows |
 | --- | --- |
-| Off | "Sync your notes through your own Google Drive. Only SenNotes can open the hidden folder it uses." **Connect** |
+| Off | What sync is, in two sentences. **Connect** first explains what happens, then opens Google's window |
 | On | "Synced 2 min ago" and the account address, **Sync now**, **Disconnect** |
 | Problem | Plain reason and one action: "Google Drive is full", "Sign in again to keep syncing" |
 
 - The editor's "Saved" keeps meaning saved on this machine.
-- Outside Settings, show sync only when it needs attention.
+- Outside Settings, show sync only when it needs the user. A sign above the sidebar's footer covers: sign in again, Drive
+  full, outdated version, closed on another machine, and the mass-deletion question. It opens Settings at the Sync
+  group. Problems that are retried by themselves (offline, busy, unknown) appear only in Settings.
+- After a close on another machine, **Keep sync off** clears the message, so the sign doesn't stay for good.
 - A conflict shows a toast: "Edited on two machines. Both versions kept."
 
 **Disconnect** keeps notes on this machine and in Drive, and clears `syncDB`. It must not revoke Google access: access
@@ -250,7 +253,10 @@ release, `build:extension` needs the same worker step and the production values.
   passes and a stop after any step. Once all have synced, they must match, and no text may vanish unless a later edit or
   a deletion that had seen it replaced it.
 - **Storage:** transactions tested with `fake-indexeddb` (new dev dependency), including v1 data.
-- **By hand:** two Chrome profiles: first connection, offline edits, the same note on both, closing the popup mid-sync.
+- **In Chrome:** `npm run test:sync` runs two profiles against a fake Drive: connecting, conflicts, closing the popup
+  after typing, everything that shows a sign, and disconnecting.
+- **By hand, against real Drive:** first connection, the same note edited offline on both, a note over 5 MB, and closing
+  the popup during sign-in. The fake Drive can't answer for Google.
 
 ## Plan
 

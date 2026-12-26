@@ -91,7 +91,8 @@ const NoteEditor: React.FC<NoteEditorProps> = ({ section, page }) => {
     const quill = getQuill();
     if (quill && stored.content.text !== known.current.text) {
       known.current.text = stored.content.text;
-      const selection = quill.getSelection();
+      // Restoring the cursor also moves focus here, so only do it for someone who is writing.
+      const selection = quill.hasFocus() ? quill.getSelection() : null;
       quill.setContents(quill.clipboard.convert({ html: stored.content.text }), "api");
       // Undo must not bring back the text from before the outside change.
       quill.history.clear();

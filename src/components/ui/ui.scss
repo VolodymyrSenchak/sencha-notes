@@ -163,11 +163,20 @@
     letter-spacing: -0.01em;
   }
 
-  p {
+  .vn-confirm-body {
     margin: 0 0 16px;
     font-size: var(--vn-fs-control);
     line-height: 1.5;
     color: var(--vn-text-secondary);
+
+    ul {
+      margin: 0;
+      padding-left: 16px;
+    }
+
+    li + li {
+      margin-top: 6px;
+    }
   }
 }
 

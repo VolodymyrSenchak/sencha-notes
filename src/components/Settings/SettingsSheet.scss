@@ -136,6 +136,10 @@
   }
 }
 
+.vn-sync-group:focus {
+  outline: none;
+}
+
 .vn-data-link {
   margin-top: 10px;
   padding: 0;
@@ -164,6 +168,10 @@
 .vn-data .vn-data-warn {
   margin: 10px 0 0;
   color: var(--vn-danger-text);
+}
+
+.vn-data .vn-data-warn {
+  margin-bottom: 10px;
 }
 
 .vn-import {

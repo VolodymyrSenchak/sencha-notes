@@ -120,6 +120,15 @@ it("retries less and less often, and recovers", async () => {
   expect(stored.problem).toBeUndefined();
 });
 
+it("stops for a newer version of the app, but still knows when it last synced", async () => {
+  await connected();
+  const { lastSyncedAt } = stored;
+  const vault = Array.from(drive.files.values()).find((f) => f.name === "vault.json")!;
+  vault.content = JSON.stringify({ ...JSON.parse(vault.content), format: 99 });
+  await controller.handle({ type: "sync" });
+  expect(stored).toEqual({ connected: true, account: "me@example.com", lastSyncedAt, problem: "outdated" });
+});
+
 it("tells the app about conflict copies", async () => {
   await connected();
   await other.sync();

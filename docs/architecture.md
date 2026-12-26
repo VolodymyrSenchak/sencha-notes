@@ -47,10 +47,10 @@ if another copy moved it to a different section, and falls back to the first not
 | Member | Purpose |
 | --- | --- |
 | `store` | Everything from `useNotesStore` |
-| `overlay`, `setOverlay` | `"search"`, `"settings"` or `null`; one at a time |
+| `overlay`, `setOverlay` | `"search"`, `"settings"`, `"sync"` (Settings, opened at its Sync group) or `null`; one at a time |
 | `openMenu`, `closeMenu` | The single shared context/dropdown menu |
 | `notify(message, undo?)` | Toast, with Undo when a callback is given |
-| `setConfirm` | Confirmation dialog |
+| `setConfirm` | Confirmation dialog. The button is red unless `isSafe` is set |
 | `openNote`, `newNote`, `deleteNote`, `deleteSection` | Store operations plus the UI effects around them |
 | `focusNextTitle` | Ref: set to `true` before creating a note so its title gets focus |
 
@@ -65,7 +65,8 @@ Prefer these over the raw store versions in components: `app.deleteNote` offers 
 - `onChange` saves only when `source === "user"`. Pass `"user"` to Quill calls that should be saved.
 - The toolbar is custom (`Toolbar.tsx`); Quill's own is off. Its buttons call `preventDefault` on mouse down to keep the
   text selection.
-- `quill-modules.ts` sets `window.hljs` before Quill mounts, for code highlighting.
+- `quill-modules.ts` sets `window.hljs` before Quill mounts, for code highlighting. It also stops the highlighter from
+  taking focus. `quill.setSelection()` always moves focus to the note, so check `quill.hasFocus()` before restoring one.
 
 ## Sync
 
@@ -80,6 +81,7 @@ reasons are in [sync-design.md](sync-design.md).
 
 - The background worker (`src/background/`) runs it and saves through `sectionsService`, so open copies refresh as they
   do for any other copy. The app talks to it through `services/syncService.ts` and `useSync()` (`app.sync`).
+- `syncAttention()` in `sync/status.ts` decides which problems need the user. `SyncSign` in the sidebar shows them.
 - If synced text arrives for the note being typed in, `patchPage` in `useNotesStore` keeps it as a conflict copy.
 
 To try it, run `npm run build:extension:dev` and load `build-dev/` as an unpacked extension. It has its own extension id,
@@ -123,3 +125,8 @@ Tests sit beside the code and cover pure helpers, settings migration, import che
   `transformIgnorePatterns` in `package.json`.
 - Importing anything that reaches `sectionsStorage` fails, because jsdom has no `indexedDB` and the database opens on
   import. Import `fake-indexeddb/auto` first, as `useNotesStore.test.tsx` does, or mock `services/sectionsService`.
+
+`npm run test:sync` (`scripts/sync-e2e/`) tests the development build in real Chrome, about 20 seconds. Build it first
+with `npm run build:extension:dev`. It starts two profiles against a fake Drive, never contacts Google, and saves
+screenshots in both themes at 650 × 500. It needs Chrome installed; set `CHROME` if it isn't `google-chrome`. It finds
+buttons by their text, so changing sync UI copy means changing the script.

@@ -13,6 +13,7 @@ import { useNotes } from "../NotesApp/NotesContext";
 import { Icon, MoreIcon } from "../ui/Icon";
 import { LogoMark } from "../ui/LogoMark";
 import { anchorFromElement, MenuItem } from "../ui/Menu";
+import { SyncSign } from "./SyncSign";
 import "./Sidebar.scss";
 
 type Drag = { type: "page"; pageId: string; sectionId: string } | { type: "section"; sectionId: string };
@@ -351,6 +352,8 @@ export const Sidebar: React.FC = () => {
           </div>
         )}
       </nav>
+
+      <SyncSign />
 
       <div className="vn-foot">
         <Icon name="lock" size={13} stroke={2} />

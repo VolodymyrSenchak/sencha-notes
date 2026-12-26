@@ -21,7 +21,20 @@ export const SettingsSheet: React.FC = () => {
   const sheetRef = useRef<HTMLElement>(null);
   const close = () => app.setOverlay(null);
 
-  useEffect(() => sheetRef.current?.querySelector<HTMLElement>("button")?.focus(), []);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const openedAtSync = useRef(app.overlay === "sync");
+
+  useEffect(() => {
+    const body = bodyRef.current;
+    const group = openedAtSync.current && body?.querySelector<HTMLElement>(".vn-sync-group");
+    if (body && group) {
+      // Not scrollIntoView: it would also scroll the app sideways while the sheet slides in.
+      body.scrollTop = group.offsetTop - body.offsetTop;
+      group.querySelector("button")?.focus({ preventScroll: true });
+    } else {
+      sheetRef.current?.querySelector("button")?.focus();
+    }
+  }, []);
 
   function segmented<K extends keyof AppSettingsModel>(
     key: K,
@@ -68,7 +81,7 @@ export const SettingsSheet: React.FC = () => {
           </button>
         </div>
 
-        <div className="vn-sheet-body">
+        <div ref={bodyRef} className="vn-sheet-body">
           <div>
             <div className="vn-field-label">Appearance</div>
             {segmented<"theme">("theme", "Appearance", [

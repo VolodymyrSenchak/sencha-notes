@@ -12,7 +12,9 @@ description: Check a SenNotes change before calling it done. Runs tests, type ch
    - a 650 × 500 window, the smallest popup size
    - keyboard only, including Esc
    - after a reload, that the data is still there
-3. If the change touches storage, the store, or import/export, use the `data-safety-reviewer` agent when the user has
+3. If the change touches sync, its UI or the editor, run `npm run build:extension:dev && npm run test:sync`, and look at
+   the screenshots it saves.
+4. If the change touches storage, the store, or import/export, use the `data-safety-reviewer` agent when the user has
    asked for agent reviews; otherwise go through the checklist in `.claude/agents/data-safety-reviewer.md` yourself.
 
 Use test notes only. `localhost:3000` has its own storage, separate from the installed extension.

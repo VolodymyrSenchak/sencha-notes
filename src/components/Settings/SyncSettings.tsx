@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { relativeTime } from "../../common/utils/notes";
 import { SyncProblem } from "../../sync/status";
 import { useNotes } from "../NotesApp/NotesContext";
@@ -12,15 +13,51 @@ const PROBLEMS: Record<SyncProblem, string> = {
   unknown: "Syncing didn’t work. Your notes are saved here. Trying again soon.",
 };
 
+const CONNECT_FAILED: Partial<Record<SyncProblem, string>> = {
+  "sign-in": "Google sign-in didn’t finish.",
+  offline: "Can’t reach Google Drive. Check your connection and try again.",
+  busy: "Google Drive is busy. Try again in a moment.",
+  unknown: "Connecting didn’t work. Try again.",
+};
+
 export const SyncSettings: React.FC = () => {
   const app = useNotes();
+  const groupRef = useRef<HTMLDivElement>(null);
   const { available, status, send } = app.sync;
   if (!available || !status) return null;
 
   const { connected, account, activity, problem, confirm, unreadable } = status;
   const synced = relativeTime(status.lastSyncedAt);
-  const problemText =
-    !connected && problem === "sign-in" ? "Google sign-in didn’t finish." : problem && PROBLEMS[problem];
+  const problemText = problem && (connected || problem === "closed" ? PROBLEMS[problem] : CONNECT_FAILED[problem]);
+
+  const connectLabel = connected ? "Sign in" : problem === "closed" ? "Connect again" : "Connect Google Drive";
+
+  // aria-disabled instead of disabled, which would drop keyboard focus each time a sync starts.
+  const whenIdle = (action: () => void) => ({ "aria-disabled": !!activity, onClick: () => !activity && action() });
+
+  const resolve = (deletions: "allow" | "restore") => {
+    groupRef.current?.focus(); // The buttons are about to disappear.
+    send({ type: "resolve", deletions });
+  };
+
+  const connect = () =>
+    app.setConfirm({
+      title: "Connect Google Drive?",
+      body: (
+        <ul>
+          <li>Your notes are copied to a hidden folder in your Google Drive. SenNotes can’t see your other files.</li>
+          <li>They are combined with notes already synced from your other machines. Nothing is deleted.</li>
+          <li>The developer can’t see your notes. They aren’t end-to-end encrypted, so Google technically can.</li>
+          <li>Google will ask you to sign in. Use the same account on every machine.</li>
+        </ul>
+      ),
+      confirmLabel: "Continue to Google",
+      isSafe: true,
+      onConfirm: () => {
+        app.setConfirm(null);
+        send({ type: "connect" });
+      },
+    });
 
   const deleteSynced = () =>
     app.setConfirm({
@@ -34,7 +71,7 @@ export const SyncSettings: React.FC = () => {
     });
 
   return (
-    <div className="vn-data">
+    <div ref={groupRef} className="vn-data vn-sync-group" role="group" aria-label="Sync" tabIndex={-1}>
       <div className="vn-field-label">Sync</div>
       {connected ? (
         <p role="status">
@@ -65,20 +102,10 @@ export const SyncSettings: React.FC = () => {
             Syncing is paused until you choose.
           </p>
           <div className="vn-data-actions">
-            <button
-              type="button"
-              className="vn-btn"
-              disabled={!!activity}
-              onClick={() => send({ type: "resolve", deletions: "restore" })}
-            >
+            <button type="button" className="vn-btn" {...whenIdle(() => resolve("restore"))}>
               Restore them
             </button>
-            <button
-              type="button"
-              className="vn-btn is-danger"
-              disabled={!!activity}
-              onClick={() => send({ type: "resolve", deletions: "allow" })}
-            >
+            <button type="button" className="vn-btn is-danger" {...whenIdle(() => resolve("allow"))}>
               Delete {confirm.count}
             </button>
           </div>
@@ -90,14 +117,18 @@ export const SyncSettings: React.FC = () => {
           <button
             type="button"
             className="vn-btn is-primary"
-            disabled={!!activity}
-            onClick={() => send({ type: "connect" })}
+            {...whenIdle(connected ? () => send({ type: "connect" }) : connect)}
           >
-            {activity ? "Connecting…" : connected ? "Sign in" : "Connect Google Drive"}
+            {activity ? "Connecting…" : connectLabel}
           </button>
         ) : (
-          <button type="button" className="vn-btn" disabled={!!activity} onClick={() => send({ type: "sync" })}>
+          <button type="button" className="vn-btn" {...whenIdle(() => send({ type: "sync" }))}>
             Sync now
+          </button>
+        )}
+        {!connected && problem === "closed" && (
+          <button type="button" className="vn-btn" {...whenIdle(() => send({ type: "disconnect" }))}>
+            Keep sync off
           </button>
         )}
         {connected && (

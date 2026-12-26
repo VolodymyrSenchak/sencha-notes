@@ -13,6 +13,7 @@ bug means permanent data loss**.
 | Dev server | `npm start` → http://localhost:3000 |
 | Site / extension build | `npm run build` / `npm run build:extension` (both write to `build/`) |
 | Extension with Drive sync, for testing | `npm run build:extension:dev` (writes to `build-dev/`) |
+| Sync in two real Chrome profiles, against a fake Drive | `npm run test:sync`, after the build above |
 
 ## Map
 

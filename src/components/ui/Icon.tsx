@@ -25,6 +25,7 @@ const PATHS = {
   check: <path d="M5 12.5l4.5 4.5L19 7" />,
   download: <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />,
   upload: <path d="M12 20V9M7 14l5-5 5 5M5 4h14" />,
+  alert: <path d="M12 4l9 16H3zM12 10v4M12 17v.01" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   list: (
     <>

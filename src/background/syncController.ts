@@ -80,7 +80,8 @@ export const createSyncController = (deps: SyncControllerDeps) => {
         await store.saveStatus({ connected: false, problem: "closed" });
         alarms.stop();
       } else {
-        await store.saveStatus({ connected, account, problem: "outdated" });
+        const { lastSyncedAt } = await store.loadStatus();
+        await store.saveStatus({ connected, account, lastSyncedAt, problem: "outdated" });
         alarms.cancelSoon();
       }
     } catch (e) {

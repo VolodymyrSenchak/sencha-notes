@@ -56,5 +56,7 @@ component can't block them.
 ## Accessibility
 
 Existing patterns to keep: `aria-label` on icon buttons, `aria-pressed` on toggles, arrow keys in menus and search,
-focus placed in dialogs when they open, `role="alert"` for errors, and reduced-motion support in `global.scss`. The toast
-timer pauses on hover and focus so that Undo stays reachable.
+focus placed in dialogs when they open and returned when a confirmation closes, `role="alert"` for errors, and
+reduced-motion support in `global.scss`. The toast timer pauses on hover and focus so that Undo stays reachable.
+Buttons that are briefly unavailable while focused, such as "Sync now", use `aria-disabled`: `disabled` would drop the
+focus.

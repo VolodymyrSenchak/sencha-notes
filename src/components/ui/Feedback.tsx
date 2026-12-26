@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import "./ui.scss";
 
 interface ToastProps {
@@ -41,15 +41,22 @@ export const Toast: React.FC<ToastProps> = ({ message, actionLabel, onAction, on
 
 interface ConfirmProps {
   title: string;
-  body: string;
+  body: ReactNode;
   confirmLabel: string;
+  isSafe?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-export const ConfirmDialog: React.FC<ConfirmProps> = ({ title, body, confirmLabel, onConfirm, onCancel }) => {
+export const ConfirmDialog: React.FC<ConfirmProps> = ({ title, body, confirmLabel, isSafe, onConfirm, onCancel }) => {
   const cancelRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => cancelRef.current?.focus(), []);
+  useEffect(() => {
+    const before = document.activeElement;
+    cancelRef.current?.focus();
+    return () => {
+      if (before instanceof HTMLElement) before.focus();
+    };
+  }, []);
 
   return (
     <>
@@ -62,12 +69,14 @@ export const ConfirmDialog: React.FC<ConfirmProps> = ({ title, body, confirmLabe
         onKeyDown={(e) => e.key === "Escape" && onCancel()}
       >
         <h2 id="vn-confirm-title">{title}</h2>
-        <p id="vn-confirm-body">{body}</p>
+        <div id="vn-confirm-body" className="vn-confirm-body">
+          {body}
+        </div>
         <div className="vn-confirm-actions">
           <button ref={cancelRef} type="button" className="vn-btn" onClick={onCancel}>
             Cancel
           </button>
-          <button type="button" className="vn-btn is-danger" onClick={onConfirm}>
+          <button type="button" className={`vn-btn ${isSafe ? "is-primary" : "is-danger"}`} onClick={onConfirm}>
             {confirmLabel}
           </button>
         </div>

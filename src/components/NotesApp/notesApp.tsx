@@ -76,7 +76,7 @@ const NotesLayout: React.FC = () => {
       <Editor />
 
       {app.overlay === "search" && <SearchPalette />}
-      {app.overlay === "settings" && <SettingsSheet />}
+      {(app.overlay === "settings" || app.overlay === "sync") && <SettingsSheet />}
       {app.menu && <Menu {...app.menu} onClose={app.closeMenu} />}
       {app.confirm && <ConfirmDialog {...app.confirm} onCancel={() => app.setConfirm(null)} />}
       {app.toast && (

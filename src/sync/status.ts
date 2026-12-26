@@ -22,6 +22,19 @@ export interface SyncStatus {
   activity?: "connecting" | "syncing";
 }
 
+export type SyncAttention =
+  | "confirm-deletions"
+  | Extract<SyncProblem, "sign-in" | "drive-full" | "outdated" | "closed">;
+
+/** What only the user can solve, or null. Problems that go away by themselves are shown in Settings alone. */
+export const syncAttention = ({ connected, problem, confirm }: SyncStatus): SyncAttention | null => {
+  if (problem === "closed") return problem;
+  // Without a connection, "sign-in" only means that the user closed Google's window.
+  if (!connected) return null;
+  if (problem === "sign-in" || problem === "drive-full" || problem === "outdated") return problem;
+  return confirm ? "confirm-deletions" : null;
+};
+
 /** Messages from the app to the background worker. Each is answered with a `SyncStatus`. */
 export type SyncRequest =
   | { type: "status" | "connect" | "sync" | "changed" | "disconnect" | "delete-synced" }
