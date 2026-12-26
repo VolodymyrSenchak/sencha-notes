@@ -223,7 +223,8 @@ because removing the app's access does not delete the files.
 
 ## Privacy
 
-- The privacy policy and store disclosure must say that notes go to the user's own Drive and never to the developer.
+- The privacy policy (`public/privacy.html`) and store disclosure must say that notes go to the user's own Drive and
+  never to the developer.
 - Notes are not end-to-end encrypted: Google can technically read them, as with any Drive file.
 - Drive may keep earlier versions of a file for a while, so deleted text might not disappear at once.
 

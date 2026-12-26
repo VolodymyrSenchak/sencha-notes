@@ -93,6 +93,10 @@ storage and Google project, separate from the published extension. Only accounts
 The only differences are the root size (popup or full window) and the "Popup size" setting. `public/` is shared, so
 `manifest.json` ships with both builds.
 
+`public/privacy.html` is the privacy policy, for https://notes.vsen.app/privacy.html. Update it, and its date, **before**
+releasing anything that changes what is stored, sent or requested. The Chrome Web Store and Google link to that address,
+so don't move it.
+
 To release the extension:
 
 1. Raise `version` in `public/manifest.json` (not the one in `package.json`).
