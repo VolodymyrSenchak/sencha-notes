@@ -5,8 +5,8 @@
   "scripts": {
     "start": "react-scripts start",
     "build": "react-scripts build",
-    "build:extension": "REACT_APP_MODE=EXTENSION react-scripts build",
-    "build:extension:dev": "node scripts/build-dev-extension.js",
+    "build:extension": "node scripts/build-extension.js",
+    "build:extension:dev": "node scripts/build-extension.js --dev",
     "test": "react-scripts test",
     "test:sync": "node scripts/sync-e2e/run.js",
     "eject": "react-scripts eject"

@@ -2,8 +2,6 @@
   "name": "SenNotes Dev",
   "short_name": "SenNotes Dev",
   "description": "Development build of SenNotes with Google Drive sync.",
-  "permissions": ["identity", "alarms"],
-  "minimum_chrome_version": "120",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyZY2hO1HhUTksdkFPot4hvXk4v6CiQPTDhHRvNnfR25fmEIwm5HeRrVjWMP5cGyIcvSOSyxyvjYWHI2oD1oL+KXMT4mCdqzncWiT0ywdy1Wm1cYOztjfiip9pLcK3J3KY+2yXkSN8VSBzFEQ/Qs/KtG3Sj2aOoVDtaBzwgbQIkZkZinqjLMNj3vCIo1TZehW6ENbJTsDuEm8kj92gda2yaDOma4vpIk1UAO2+h/hfzXmFnFWQs8zsGCLz+LmOWoA5MtHtXnIryBOG4WJbq9ggeuL6t2k9vCFkjyJnjfFdaLvoxccYvxtDFhOGsYbFdJu87IjNhsj/a0eBxMoXLSAlwIDAQAB",
   "oauth2": {
     "client_id": "876063870303-hrktbokpksjai3gd7lvo6vq6lkg13vcb.apps.googleusercontent.com",

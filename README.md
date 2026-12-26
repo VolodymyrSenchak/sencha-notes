@@ -1,6 +1,7 @@
 # SenNotes
 
-Unlimited notes, organized into sections, with instant search. Everything stays on your device.
+Unlimited notes, organized into sections, with instant search. Notes stay on your device, and the Chrome extension can
+sync them through your own Google Drive if you turn that on.
 
 SenNotes runs as a website and as a Chrome extension popup, built from the same code.
 
@@ -26,7 +27,8 @@ npm start
 | `npm start` | Site at http://localhost:3000 |
 | `npm test` | Tests in watch mode |
 | `npm run build` | Site in `build/` |
-| `npm run build:extension` | Extension in `build/` (Linux and macOS shells) |
+| `npm run build:extension` | Extension in `build/` |
+| `npm run build:extension:dev` | Extension for testing in `build-dev/`, with its own storage and Google project |
 
 To try the extension, build it, open `chrome://extensions`, turn on Developer mode, choose **Load unpacked** and select
 `build/`.

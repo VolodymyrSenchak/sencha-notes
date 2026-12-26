@@ -20,7 +20,6 @@ Found by reading the code in December 2026. Remove an entry when you fix it.
 
 - `public/index.html` links `logo192.png`, which doesn't exist (the file is `logo.png`).
 - Comments mention a `design/` folder that isn't in this repository.
-- `build:extension` uses POSIX syntax for its variable, so it doesn't run in Windows cmd or PowerShell.
 - `package.json` still has the CRA defaults for name and version (`my-app`, 0.1.0).
 - `reportWebVitals` runs without a callback, so it does nothing.
 - Chrome slows timers in background tabs, so a hidden tab can take a second to show a change.

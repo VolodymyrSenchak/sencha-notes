@@ -1,0 +1,9 @@
+{
+  "description": "Unlimited notes in your toolbar, with sections and instant search. Kept on your device, with optional sync via your Google Drive.",
+  "oauth2": {
+    "client_id": "86313137228-f6li31gt8hqn2udohpbiuls3el0720p7.apps.googleusercontent.com",
+    "scopes": [
+      "https://www.googleapis.com/auth/drive.appdata"
+    ]
+  }
+}

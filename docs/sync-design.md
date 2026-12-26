@@ -1,7 +1,7 @@
 # Google Drive sync: design
 
-**Status: design agreed 24 December 2026. Steps 0 to 3 are done: sync works in the development build
-(`npm run build:extension:dev`). Normal builds don't include it.**
+**Status: design agreed 24 December 2026. Built, and part of both extension builds since version 2.1.0.0. Not published
+yet. The checks against real Drive under "Testing" are still open.**
 
 ## Goal
 
@@ -205,6 +205,7 @@ A "Sync" group in Settings:
 | Off | What sync is, in two sentences. **Connect** first explains what happens, then opens Google's window |
 | On | "Synced 2 min ago" and the account address, **Sync now**, **Disconnect** |
 | Problem | Plain reason and one action: "Google Drive is full", "Sign in again to keep syncing" |
+| Worker doesn't answer | **Restart SenNotes**, which reloads the extension |
 
 - The editor's "Saved" keeps meaning saved on this machine.
 - Outside Settings, show sync only when it needs the user. A sign above the sidebar's footer covers: sign in again, Drive
@@ -242,10 +243,9 @@ because removing the app's access does not delete the files.
 | `src/background/syncController.ts` | When to sync, retries and status. No Chrome APIs, so it can be tested |
 | `src/sync/status.ts` | Messages between the app and the worker |
 
-`public/background.js` is copied as is, and CRA can't bundle a second entry point. `scripts/build-dev-extension.js` runs
-`esbuild` after CRA to replace it, and adds `scripts/dev-manifest.json` to the manifest: name, extension `key`,
-permissions and Google client id. Both the app and the worker turn sync on only if the manifest has `oauth2`. For the
-release, `build:extension` needs the same worker step and the production values.
+`public/background.js` is copied as is, and CRA can't bundle a second entry point. `scripts/build-extension.js` runs
+`esbuild` after CRA to replace it, and adds the permissions and the Google client id to the manifest. Both the app and
+the worker turn sync on only if the manifest has `oauth2`, so the website has none.
 
 ## Testing
 
@@ -256,6 +256,9 @@ release, `build:extension` needs the same worker step and the production values.
 - **Storage:** transactions tested with `fake-indexeddb` (new dev dependency), including v1 data.
 - **In Chrome:** `npm run test:sync` runs two profiles against a fake Drive: connecting, conflicts, closing the popup
   after typing, everything that shows a sign, and disconnecting.
+- **Updating from a version without sync:** tested by replacing the files of an unpacked extension. While Chrome runs,
+  the new worker takes over. If the files change while Chrome is closed, Chrome keeps the old worker until the extension
+  is reloaded, hence the restart button. Store updates work differently and couldn't be tested here.
 - **By hand, against real Drive:** first connection, the same note edited offline on both, a note over 5 MB, and closing
   the popup during sign-in. The fake Drive can't answer for Google.
 

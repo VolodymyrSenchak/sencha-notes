@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SenNotes",
-  "version": "2.0.0.0",
+  "version": "2.1.0.0",
   "description": "Unlimited notes in your toolbar. Organize them into sections, find anything with instant search, and keep it all on your device.",
   "background": {
     "service_worker": "./background.js"

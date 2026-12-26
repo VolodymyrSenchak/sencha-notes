@@ -1,17 +1,17 @@
-// Starts Chrome with its own profile and a copy of build-dev/ that talks to the fake Drive, and drives the app in it.
+// Starts Chrome with its own profile and a copy of the built extension that talks to the fake Drive, and drives the
+// app in it.
 const { spawn } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 
-const BUILD = path.join(__dirname, "../../build-dev");
 const CHROME = process.env.CHROME || "google-chrome";
 const KEY_CODES = { Tab: 9, Enter: 13, Escape: 27 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Copies the build with Google's address and sign-in replaced. Nothing else differs from the real build. */
-const copyExtension = (who, driveAddress, target) => {
-  fs.cpSync(BUILD, target, { recursive: true });
+const copyExtension = (build, who, driveAddress, target) => {
+  fs.cpSync(build, target, { recursive: true });
   const file = path.join(target, "background.js");
   const code = fs.readFileSync(file, "utf8");
   const call = "chrome.identity.getAuthToken(";
@@ -61,9 +61,9 @@ const connect = (chrome) => {
     });
 };
 
-const launch = async (who, driveAddress, dir) => {
+const launch = async (build, who, driveAddress, dir) => {
   const extension = path.join(dir, `extension-${who}`);
-  copyExtension(who, driveAddress, extension);
+  copyExtension(build, who, driveAddress, extension);
   const chrome = spawn(
     CHROME,
     [

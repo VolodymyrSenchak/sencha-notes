@@ -7,12 +7,14 @@ import { SyncRequest, SyncStatus } from "../sync/status";
 export const useSync = (notify: (message: string) => void) => {
   const available = syncService.isAvailable();
   const [status, setStatus] = useState<SyncStatus | null>(null);
+  const [unreachable, setUnreachable] = useState(false);
   const connected = useRef(false);
 
   const update = useCallback((next: SyncStatus | undefined) => {
     if (!next) return;
     connected.current = next.connected;
     setStatus(next);
+    setUnreachable(false);
   }, []);
 
   const send = useCallback(
@@ -21,6 +23,7 @@ export const useSync = (notify: (message: string) => void) => {
         update(await syncService.send(request));
       } catch (e) {
         console.error("The sync worker didn't answer", e);
+        setUnreachable(true);
       }
     },
     [update],
@@ -45,5 +48,5 @@ export const useSync = (notify: (message: string) => void) => {
     };
   }, [available, notify, send, update]);
 
-  return { available, status, send };
+  return { available, status, unreachable, send, restart: syncService.restart };
 };

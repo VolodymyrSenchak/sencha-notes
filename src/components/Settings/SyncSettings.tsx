@@ -23,8 +23,26 @@ const CONNECT_FAILED: Partial<Record<SyncProblem, string>> = {
 export const SyncSettings: React.FC = () => {
   const app = useNotes();
   const groupRef = useRef<HTMLDivElement>(null);
-  const { available, status, send } = app.sync;
-  if (!available || !status) return null;
+  const { available, status, unreachable, send, restart } = app.sync;
+  if (!available) return null;
+
+  if (!status) {
+    if (!unreachable) return null;
+    // After an update Chrome can keep running the previous version's worker, which knows nothing about sync.
+    return (
+      <div className="vn-data vn-sync-group" role="group" aria-label="Sync">
+        <div className="vn-field-label">Sync</div>
+        <p className="vn-data-warn" role="alert">
+          Sync couldn’t start. Restarting SenNotes should fix it. Your notes are saved.
+        </p>
+        <div className="vn-data-actions">
+          <button type="button" className="vn-btn" onClick={restart}>
+            Restart SenNotes
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const { connected, account, activity, problem, confirm, unreadable } = status;
   const synced = relativeTime(status.lastSyncedAt);
@@ -44,12 +62,17 @@ export const SyncSettings: React.FC = () => {
     app.setConfirm({
       title: "Connect Google Drive?",
       body: (
-        <ul>
-          <li>Your notes are copied to a hidden folder in your Google Drive. SenNotes can’t see your other files.</li>
-          <li>They are combined with notes already synced from your other machines. Nothing is deleted.</li>
-          <li>The developer can’t see your notes. They aren’t end-to-end encrypted, so Google technically can.</li>
-          <li>Google will ask you to sign in. Use the same account on every machine.</li>
-        </ul>
+        <>
+          <ul>
+            <li>Your notes are copied to a hidden folder in your Google Drive. SenNotes can’t see your other files.</li>
+            <li>They are combined with notes already synced from your other machines. Nothing is deleted.</li>
+            <li>The developer can’t see your notes. They aren’t end-to-end encrypted, so Google technically can.</li>
+            <li>Google will ask you to sign in. Use the same account on every machine.</li>
+          </ul>
+          <a href="https://notes.vsen.app/privacy.html" target="_blank" rel="noreferrer">
+            Privacy policy
+          </a>
+        </>
       ),
       confirmLabel: "Continue to Google",
       isSafe: true,

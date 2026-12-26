@@ -70,7 +70,7 @@ Prefer these over the raw store versions in components: `app.deleteNote` offers 
 
 ## Sync
 
-`src/sync/` merges notes between machines. **Only the development build includes it.** The design and its
+`src/sync/` merges notes between machines. **Only the extension includes it**, not the website. The design and its
 reasons are in [sync-design.md](sync-design.md).
 
 - `merge.ts`: rules for one record. `records.ts`: converts sections to records and back. `engine.ts`: one pass.
@@ -89,9 +89,16 @@ storage and Google project, separate from the published extension. Only accounts
 
 ## Site and extension
 
-`REACT_APP_MODE` is read in `services/environmentConfig.ts`. `.env` sets `SITE`; `npm run build:extension` overrides it.
-The only differences are the root size (popup or full window) and the "Popup size" setting. `public/` is shared, so
+`REACT_APP_MODE` is read in `services/environmentConfig.ts`. `.env` sets `SITE`; the extension builds override it. The
+differences are the root size (popup or full window), the "Popup size" setting and sync. `public/` is shared, so
 `manifest.json` ships with both builds.
+
+`scripts/build-extension.js` makes both extension builds. It bundles the worker and adds to `public/manifest.json`:
+
+- `sync-manifest.json`: permissions and minimum Chrome version, for both builds.
+- `release-manifest.json`: store description and production Google client id, which works only with the published
+  extension id.
+- `dev-manifest.json`: name, `key` (fixes the extension id) and test client id, for `--dev`.
 
 `public/privacy.html` is the privacy policy, for https://notes.vsen.app/privacy.html. Update it, and its date, **before**
 releasing anything that changes what is stored, sent or requested. The Chrome Web Store and Google link to that address,
@@ -101,10 +108,12 @@ To release the extension:
 
 1. Raise `version` in `public/manifest.json` (not the one in `package.json`).
 2. Run `npm run build:extension`.
-3. Load `build/` through `chrome://extensions` → Developer mode → Load unpacked, and try it with existing notes.
-4. Zip the contents of `build/` for the store.
+3. Run `npm run test:sync -- --release`.
+4. Load `build/` through `chrome://extensions` → Developer mode → Load unpacked, and try it with imported notes. Google
+   sign-in fails there, because an unpacked copy has another id. Try real sign-in in the development build.
+5. Zip the contents of `build/` for the store. Texts for the listing are in [store-listing.md](store-listing.md).
 
-A site build overwrites `build/`, so don't run one between steps 2 and 4.
+A site build overwrites `build/`, so don't run one between steps 2 and 5.
 
 ## Recipes
 
@@ -130,7 +139,8 @@ Tests sit beside the code and cover pure helpers, settings migration, import che
 - Importing anything that reaches `sectionsStorage` fails, because jsdom has no `indexedDB` and the database opens on
   import. Import `fake-indexeddb/auto` first, as `useNotesStore.test.tsx` does, or mock `services/sectionsService`.
 
-`npm run test:sync` (`scripts/sync-e2e/`) tests the development build in real Chrome, about 20 seconds. Build it first
-with `npm run build:extension:dev`. It starts two profiles against a fake Drive, never contacts Google, and saves
-screenshots in both themes at 650 × 500. It needs Chrome installed; set `CHROME` if it isn't `google-chrome`. It finds
-buttons by their text, so changing sync UI copy means changing the script.
+`npm run test:sync` (`scripts/sync-e2e/`) tests an extension build in real Chrome, about 20 seconds. Build it first
+with `npm run build:extension:dev`, or add `-- --release` to test `build/`. It starts two profiles against a fake
+Drive, never contacts Google, and saves screenshots in both themes at 650 × 500. It needs Chrome installed; set
+`CHROME` if it isn't `google-chrome`. It finds buttons by their text, so changing sync UI copy means changing the
+script.

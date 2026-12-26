@@ -12,7 +12,7 @@ bug means permanent data loss**.
 | One test file | `CI=true npm test -- notes.test` (without `CI=true` it stays in watch mode) |
 | Dev server | `npm start` → http://localhost:3000 |
 | Site / extension build | `npm run build` / `npm run build:extension` (both write to `build/`) |
-| Extension with Drive sync, for testing | `npm run build:extension:dev` (writes to `build-dev/`) |
+| Extension for testing, with its own id and Google project | `npm run build:extension:dev` (writes to `build-dev/`) |
 | Sync in two real Chrome profiles, against a fake Drive | `npm run test:sync`, after the build above |
 
 ## Map
@@ -22,13 +22,15 @@ bug means permanent data loss**.
 - `src/common/utils/notes.ts`: pure helpers for ordering, search, snippets and dates.
 - `src/components/`: `Sidebar`, `Editor`, `SearchPalette`, `Settings`; shared pieces in `ui/`.
 - `src/storage/` → `src/services/` → `src/hooks/`: IndexedDB layers, lowest first.
-- `src/sync/`: Google Drive sync, run by the worker in `src/background/`. Development build only. See [docs/sync-design.md](docs/sync-design.md).
+- `src/sync/`: Google Drive sync, run by the worker in `src/background/`. Extension only. See
+  [docs/sync-design.md](docs/sync-design.md).
 - `src/styles/tokens.scss`: all design tokens.
 
 More detail, read when relevant:
 - [docs/architecture.md](docs/architecture.md): data flow, app state, editor, how to add things
 - [docs/data-model.md](docs/data-model.md): stored formats, compatibility rules, import/export
 - [docs/ui-and-styling.md](docs/ui-and-styling.md): tokens, themes, overlays, keyboard, accessibility
+- [docs/store-listing.md](docs/store-listing.md): texts and answers for the Chrome Web Store
 - [docs/known-issues.md](docs/known-issues.md): verified traps and gaps; check before debugging something odd
 
 ## Rules

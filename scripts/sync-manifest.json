@@ -1,0 +1,7 @@
+{
+  "permissions": [
+    "identity",
+    "alarms"
+  ],
+  "minimum_chrome_version": "120"
+}

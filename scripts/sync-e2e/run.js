@@ -1,11 +1,15 @@
 // Tests sync in two real Chrome profiles against a fake Drive. See "Testing" in docs/architecture.md.
 // Usage: npm run build:extension:dev && npm run test:sync
+//    or: npm run build:extension && npm run test:sync -- --release
 const { spawn } = require("child_process");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { launch, sleep } = require("./chrome");
 const { createFakeDrive } = require("./fakeDrive");
+
+const release = process.argv.includes("--release");
+const build = path.join(__dirname, "../..", release ? "build" : "build-dev");
 
 let failures = 0;
 const check = (name, passed, details) => {
@@ -41,6 +45,8 @@ const GROUPS = {
     await a.until(`!!document.querySelector(".vn-confirm")`);
     checkEqual("the explanation comes before Google", machines.A.asked, 0);
     checkEqual("the dialog starts on Cancel", await a.focused(), "Cancel");
+    const link = `return document.querySelector(".vn-confirm a")?.href`;
+    checkEqual("it links to the privacy policy", await a.run(link), "https://notes.vsen.app/privacy.html");
     await a.screenshot("explanation");
     const fits = `const r = document.querySelector(".vn-confirm").getBoundingClientRect();
       return r.top >= 0 && r.bottom <= innerHeight`;
@@ -300,7 +306,7 @@ const runGroup = async (group, dir) => {
   const drive = await createFakeDrive();
   const chromes = [];
   try {
-    const started = await Promise.allSettled(["A", "B"].map((who) => launch(who, drive.address, dir)));
+    const started = await Promise.allSettled(["A", "B"].map((who) => launch(build, who, drive.address, dir)));
     started.forEach(({ value }) => value && chromes.push(value));
     const problem = started.find(({ reason }) => reason);
     if (problem) throw problem.reason;
@@ -320,8 +326,10 @@ const runGroup = async (group, dir) => {
 
 /** The groups share nothing, so they run at the same time, each in its own process. */
 const runAll = async () => {
-  if (!fs.existsSync(path.join(__dirname, "../../build-dev/background.js"))) {
-    console.error("Run npm run build:extension:dev first.");
+  const manifest = path.join(build, "manifest.json");
+  // build/ may also hold the website, which has no sync.
+  if (!fs.existsSync(manifest) || !JSON.parse(fs.readFileSync(manifest, "utf8")).oauth2) {
+    console.error(`Run npm run ${release ? "build:extension" : "build:extension:dev"} first.`);
     process.exit(1);
   }
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "sennotes-sync-"));
@@ -329,7 +337,8 @@ const runAll = async () => {
     Object.keys(GROUPS).map(async (group) => {
       const dir = path.join(out, group);
       fs.mkdirSync(dir);
-      const child = spawn(process.execPath, [__filename, group, dir], { timeout: 120000 });
+      const args = [__filename, group, dir, ...(release ? ["--release"] : [])];
+      const child = spawn(process.execPath, args, { timeout: 120000 });
       let output = "";
       child.stdout.on("data", (data) => (output += data));
       child.stderr.on("data", (data) => (output += data));
@@ -346,6 +355,6 @@ const runAll = async () => {
   process.exit(passed ? 0 : 1);
 };
 
-const [group, dir] = process.argv.slice(2);
+const [group, dir] = process.argv.slice(2).filter((arg) => arg !== "--release");
 if (group) runGroup(group, dir);
 else runAll();

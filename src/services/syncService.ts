@@ -7,6 +7,9 @@ export const syncService = {
 
   send: (request: SyncRequest): Promise<SyncStatus | undefined> => chrome.runtime.sendMessage(request),
 
+  /** Restarts the whole extension, which closes the popup. Notes are already saved. */
+  restart: () => chrome.runtime.reload(),
+
   onEvent: (listener: (event: SyncEvent) => void): (() => void) => {
     const channel = new BroadcastChannel(SYNC_CHANNEL);
     channel.addEventListener("message", (e) => listener(e.data));

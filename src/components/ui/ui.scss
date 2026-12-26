@@ -177,6 +177,12 @@
     li + li {
       margin-top: 6px;
     }
+
+    a {
+      display: inline-block;
+      margin-top: 10px;
+      color: var(--vn-accent);
+    }
   }
 }
 
